@@ -1,0 +1,2798 @@
+{
+  "summary": [
+    {
+      "scenario": "blackout",
+      "seeds": 20,
+      "success_rate": 0.0,
+      "time_mean_s": null,
+      "time_std_s": null,
+      "kB_mean": 63.27,
+      "delivery_mean": 0.0,
+      "unsafe_contact_s_mean": 0.0,
+      "collisions_total": 0
+    },
+    {
+      "scenario": "degraded",
+      "seeds": 20,
+      "success_rate": 1.0,
+      "time_mean_s": 53.81,
+      "time_std_s": 0.72,
+      "kB_mean": 38.86,
+      "delivery_mean": 0.574,
+      "unsafe_contact_s_mean": 0.66,
+      "collisions_total": 0
+    },
+    {
+      "scenario": "disturbed",
+      "seeds": 20,
+      "success_rate": 1.0,
+      "time_mean_s": 51.81,
+      "time_std_s": 0.07,
+      "kB_mean": 38.13,
+      "delivery_mean": 0.981,
+      "unsafe_contact_s_mean": 0.415,
+      "collisions_total": 0
+    },
+    {
+      "scenario": "nominal",
+      "seeds": 20,
+      "success_rate": 1.0,
+      "time_mean_s": 48.52,
+      "time_std_s": 0.07,
+      "kB_mean": 35.82,
+      "delivery_mean": 0.981,
+      "unsafe_contact_s_mean": 0.0,
+      "collisions_total": 0
+    }
+  ],
+  "runs": {
+    "blackout": [
+      {
+        "scenario": "blackout",
+        "seed": 0,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 1,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 2,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 3,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 4,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 5,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 6,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 7,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 8,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 9,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 10,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 11,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 12,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 13,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 14,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 15,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 16,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 17,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 18,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      },
+      {
+        "scenario": "blackout",
+        "seed": 19,
+        "success": false,
+        "completion_time_s": null,
+        "sim_time_s": 120.0,
+        "tasks_done": 2,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7
+        },
+        "comms": {
+          "packets_tx": 1200,
+          "bytes_tx": 63266,
+          "receptions": 0,
+          "lost_range": 0,
+          "lost_outage": 2400,
+          "lost_channel": 0,
+          "queue_drops": 0,
+          "delivery_ratio": 0.0
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 2.021
+        },
+        "trace_sha256": "df7ec454667b9ef3ebf66174042fc82bb7dc617c442bdda4de79b9322a2d5780"
+      }
+    ],
+    "degraded": [
+      {
+        "scenario": "degraded",
+        "seed": 0,
+        "success": true,
+        "completion_time_s": 53.0,
+        "sim_time_s": 53.0,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.3,
+          "secure_component": 49.3,
+          "verify_installation": 53.0
+        },
+        "comms": {
+          "packets_tx": 531,
+          "bytes_tx": 38344,
+          "receptions": 586,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 278,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5559772296015181
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.5,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.485
+        },
+        "trace_sha256": "ed458a554294a6f9265a062b7a9f12bb56d22f65d2d078aec8b8a00c8bcd1b3d"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 1,
+        "success": true,
+        "completion_time_s": 53.0,
+        "sim_time_s": 53.0,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.2,
+          "secure_component": 49.3,
+          "verify_installation": 53.0
+        },
+        "comms": {
+          "packets_tx": 531,
+          "bytes_tx": 38354,
+          "receptions": 604,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 260,
+          "queue_drops": 0,
+          "delivery_ratio": 0.573055028462998
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.5,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.502
+        },
+        "trace_sha256": "1bc09ebad06376a540b1117d4a6a2863f0fcab0d246caa12dd6fb950e7118d24"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 2,
+        "success": true,
+        "completion_time_s": 53.7,
+        "sim_time_s": 53.7,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.9,
+          "secure_component": 50.0,
+          "verify_installation": 53.7
+        },
+        "comms": {
+          "packets_tx": 537,
+          "bytes_tx": 38702,
+          "receptions": 608,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 268,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5703564727954972
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.7,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.499
+        },
+        "trace_sha256": "8872dcd5096f0f094d101eae577953382446da29c4c0cac46e8fa2f53151b849"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 3,
+        "success": true,
+        "completion_time_s": 55.7,
+        "sim_time_s": 55.7,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 46.5,
+          "secure_component": 52.2,
+          "verify_installation": 55.7
+        },
+        "comms": {
+          "packets_tx": 558,
+          "bytes_tx": 40166,
+          "receptions": 622,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 293,
+          "queue_drops": 0,
+          "delivery_ratio": 0.56289592760181
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.6,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.501
+        },
+        "trace_sha256": "2e1275adb833c53ba3d4ed52b889688eb1a1f4f6db792d2fc90e1aa218ba49ea"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 4,
+        "success": true,
+        "completion_time_s": 54.8,
+        "sim_time_s": 54.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 45.6,
+          "secure_component": 50.6,
+          "verify_installation": 54.8
+        },
+        "comms": {
+          "packets_tx": 549,
+          "bytes_tx": 39480,
+          "receptions": 637,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 261,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5854779411764706
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.6,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.501
+        },
+        "trace_sha256": "e15af2457ed3809d0b2abc505cc2116fcd27f7ce0b09e74e5364e628c69012cd"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 5,
+        "success": true,
+        "completion_time_s": 53.6,
+        "sim_time_s": 53.6,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.9,
+          "secure_component": 50.1,
+          "verify_installation": 53.6
+        },
+        "comms": {
+          "packets_tx": 537,
+          "bytes_tx": 38808,
+          "receptions": 618,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 256,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5808270676691729
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.8,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.5
+        },
+        "trace_sha256": "e757892a4e65cbe398ff171f683a136f8310234ee576261d53301c147fe8235e"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 6,
+        "success": true,
+        "completion_time_s": 53.7,
+        "sim_time_s": 53.7,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.4,
+          "secure_component": 49.9,
+          "verify_installation": 53.7
+        },
+        "comms": {
+          "packets_tx": 537,
+          "bytes_tx": 38776,
+          "receptions": 612,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 266,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5730337078651685
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.6,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.501
+        },
+        "trace_sha256": "b83062435ffadc40579d571748514f43071ab428b3fa9d26acbb82ae53725623"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 7,
+        "success": true,
+        "completion_time_s": 52.8,
+        "sim_time_s": 52.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.2,
+          "secure_component": 49.2,
+          "verify_installation": 52.8
+        },
+        "comms": {
+          "packets_tx": 528,
+          "bytes_tx": 38192,
+          "receptions": 597,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 263,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5685714285714286
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.6,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.485
+        },
+        "trace_sha256": "2da0d088f2d2c2c5f41ec0df4c90e93f427f8a98da718ccd89837686f20672c7"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 8,
+        "success": true,
+        "completion_time_s": 53.0,
+        "sim_time_s": 53.0,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.4,
+          "secure_component": 49.5,
+          "verify_installation": 53.0
+        },
+        "comms": {
+          "packets_tx": 531,
+          "bytes_tx": 38382,
+          "receptions": 596,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 269,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5649289099526066
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.7,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.501
+        },
+        "trace_sha256": "8c3851e3ba9dd8ffe767967d1c13b820183c735eb7cda415d9811ea81e949c58"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 9,
+        "success": true,
+        "completion_time_s": 53.6,
+        "sim_time_s": 53.6,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.5,
+          "secure_component": 49.9,
+          "verify_installation": 53.6
+        },
+        "comms": {
+          "packets_tx": 537,
+          "bytes_tx": 38804,
+          "receptions": 617,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 257,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5798872180451128
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.7,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.502
+        },
+        "trace_sha256": "260916a4b952082bd5766ebacb646e83aab739a6c6b505e1cfedb9f24d3ae9ee"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 10,
+        "success": true,
+        "completion_time_s": 54.0,
+        "sim_time_s": 54.0,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.8,
+          "secure_component": 50.2,
+          "verify_installation": 54.0
+        },
+        "comms": {
+          "packets_tx": 540,
+          "bytes_tx": 38946,
+          "receptions": 612,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 274,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5687732342007435
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.5,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.502
+        },
+        "trace_sha256": "9023eef0ca78529813c64875e863c18bf0346e68b47dfb13b910d16199b1b149"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 11,
+        "success": true,
+        "completion_time_s": 54.5,
+        "sim_time_s": 54.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 45.6,
+          "secure_component": 50.9,
+          "verify_installation": 54.5
+        },
+        "comms": {
+          "packets_tx": 546,
+          "bytes_tx": 39300,
+          "receptions": 598,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 294,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5526802218114603
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.9,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.501
+        },
+        "trace_sha256": "f0cbc15f4e5947322bbf6d79bdd643c9e09b2b8fd94f5ed900fe80ce01a453f3"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 12,
+        "success": true,
+        "completion_time_s": 53.6,
+        "sim_time_s": 53.6,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.8,
+          "secure_component": 50.0,
+          "verify_installation": 53.6
+        },
+        "comms": {
+          "packets_tx": 537,
+          "bytes_tx": 38684,
+          "receptions": 597,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 277,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5610902255639098
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.7,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.501
+        },
+        "trace_sha256": "bf39081fd2a4030edc841d54f32ebd0a667a670acdb977f3f1d31fe3a2d2f717"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 13,
+        "success": true,
+        "completion_time_s": 54.2,
+        "sim_time_s": 54.2,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 45.1,
+          "secure_component": 50.6,
+          "verify_installation": 54.2
+        },
+        "comms": {
+          "packets_tx": 543,
+          "bytes_tx": 39126,
+          "receptions": 637,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 251,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5909090909090909
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.7,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.501
+        },
+        "trace_sha256": "68822939e01b4fbf5199805180acfeb9131384e346ac0ada67a23f24df06f15c"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 14,
+        "success": true,
+        "completion_time_s": 53.7,
+        "sim_time_s": 53.7,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 45.0,
+          "secure_component": 50.1,
+          "verify_installation": 53.7
+        },
+        "comms": {
+          "packets_tx": 537,
+          "bytes_tx": 38702,
+          "receptions": 623,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 257,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5822429906542056
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 1.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.501
+        },
+        "trace_sha256": "a7533c582fb7c651b29562fabff4e81c43a0ed562d47d30d422aff629e10725b"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 15,
+        "success": true,
+        "completion_time_s": 54.9,
+        "sim_time_s": 54.9,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 45.7,
+          "secure_component": 51.2,
+          "verify_installation": 54.9
+        },
+        "comms": {
+          "packets_tx": 549,
+          "bytes_tx": 39604,
+          "receptions": 649,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 252,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5948670944087993
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.7,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.501
+        },
+        "trace_sha256": "6d24d6fbbc76ce3601c9fc4a7308b4ed943f5f023df46b0201d00ab74e2fb704"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 16,
+        "success": true,
+        "completion_time_s": 53.3,
+        "sim_time_s": 53.3,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.5,
+          "secure_component": 49.6,
+          "verify_installation": 53.3
+        },
+        "comms": {
+          "packets_tx": 534,
+          "bytes_tx": 38312,
+          "receptions": 608,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 259,
+          "queue_drops": 0,
+          "delivery_ratio": 0.575212866603595
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.3,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.502
+        },
+        "trace_sha256": "ccbf4608512a0442856a15f87420d8b63e17d592097435156a49811feb138ec0"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 17,
+        "success": true,
+        "completion_time_s": 53.3,
+        "sim_time_s": 53.3,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.7,
+          "secure_component": 49.8,
+          "verify_installation": 53.3
+        },
+        "comms": {
+          "packets_tx": 534,
+          "bytes_tx": 38508,
+          "receptions": 616,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 250,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5833333333333334
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.8,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.502
+        },
+        "trace_sha256": "37eca4d805680551aa769995d6612fe60e5d7c614e37f87c38669282685f140a"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 18,
+        "success": true,
+        "completion_time_s": 54.2,
+        "sim_time_s": 54.2,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.8,
+          "secure_component": 50.0,
+          "verify_installation": 54.2
+        },
+        "comms": {
+          "packets_tx": 543,
+          "bytes_tx": 39218,
+          "receptions": 606,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 280,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5631970260223048
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.7,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.502
+        },
+        "trace_sha256": "06620fefe447a2c403e2eb90dafcbf6f1fb7f4dbc9a098f6e81a4c391f4d6db9"
+      },
+      {
+        "scenario": "degraded",
+        "seed": 19,
+        "success": true,
+        "completion_time_s": 53.6,
+        "sim_time_s": 53.6,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 44.5,
+          "secure_component": 49.7,
+          "verify_installation": 53.6
+        },
+        "comms": {
+          "packets_tx": 537,
+          "bytes_tx": 38724,
+          "receptions": 621,
+          "lost_range": 28,
+          "lost_outage": 162,
+          "lost_channel": 253,
+          "queue_drops": 0,
+          "delivery_ratio": 0.5836466165413534
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.6,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.501
+        },
+        "trace_sha256": "ff3a0a82d050999e06dcc07e47a92605db26cb1b05f6a4f33cbbfa0949a52669"
+      }
+    ],
+    "disturbed": [
+      {
+        "scenario": "disturbed",
+        "seed": 0,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38106,
+          "receptions": 1015,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 17,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9835271317829457
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.7,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 1,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38136,
+          "receptions": 1019,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 13,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9874031007751938
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 2,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1013,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 19,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9815891472868217
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 3,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1003,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 29,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9718992248062015
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 4,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1012,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 20,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9806201550387597
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "bb989715f6a9dd9d304002970428ef6ba5955d66f58c50db28b1641a19f61595"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 5,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1007,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 25,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9757751937984496
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 6,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1016,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 16,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9844961240310077
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 7,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38106,
+          "receptions": 1011,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 21,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9796511627906976
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 8,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1013,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 19,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9815891472868217
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 9,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1014,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 18,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9825581395348837
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 10,
+        "success": true,
+        "completion_time_s": 52.1,
+        "sim_time_s": 52.1,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.8,
+          "secure_component": 48.8,
+          "verify_installation": 52.1
+        },
+        "comms": {
+          "packets_tx": 522,
+          "bytes_tx": 38282,
+          "receptions": 1018,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 20,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9807321772639692
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "cccb69dc2ee7c291e8713dfa8c7928cea1b2cc699bea458d75ce1893dd2c32ad"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 11,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38106,
+          "receptions": 1012,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 20,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9806201550387597
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 12,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38106,
+          "receptions": 1001,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 32,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9690222652468539
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 13,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1015,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 17,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9835271317829457
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 14,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1015,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 17,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9835271317829457
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 15,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1015,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 17,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9835271317829457
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 16,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1018,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 14,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9864341085271318
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 17,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1007,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 25,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9757751937984496
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 18,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1016,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 16,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9844961240310077
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      },
+      {
+        "scenario": "disturbed",
+        "seed": 19,
+        "success": true,
+        "completion_time_s": 51.8,
+        "sim_time_s": 51.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 43.5,
+          "secure_component": 48.5,
+          "verify_installation": 51.8
+        },
+        "comms": {
+          "packets_tx": 519,
+          "bytes_tx": 38122,
+          "receptions": 1017,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 15,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9854651162790697
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.4,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "8da4a493a09b3240fbaa5e8ae49fb244e8763181c3a7f918afe56a5831ac14d4"
+      }
+    ],
+    "nominal": [
+      {
+        "scenario": "nominal",
+        "seed": 0,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35796,
+          "receptions": 950,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 16,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9834368530020704
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 1,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35826,
+          "receptions": 954,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 12,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9875776397515528
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 2,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 947,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 19,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9803312629399586
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 3,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 938,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 28,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9710144927536232
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 4,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 946,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 20,
+          "queue_drops": 0,
+          "delivery_ratio": 0.979296066252588
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "26ea76bd200d251753dbb0f9bb6566cf52986d9dbd100656fa47d9356f304083"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 5,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 941,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 25,
+          "queue_drops": 0,
+          "delivery_ratio": 0.974120082815735
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 6,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 951,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 15,
+          "queue_drops": 0,
+          "delivery_ratio": 0.984472049689441
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 7,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35796,
+          "receptions": 945,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 21,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9782608695652174
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 8,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 948,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 19,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9803516028955532
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 9,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35810,
+          "receptions": 949,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 17,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9824016563146998
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 10,
+        "success": true,
+        "completion_time_s": 48.8,
+        "sim_time_s": 48.8,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.4,
+          "secure_component": 45.4,
+          "verify_installation": 48.8
+        },
+        "comms": {
+          "packets_tx": 489,
+          "bytes_tx": 35972,
+          "receptions": 954,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 18,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9814814814814815
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "d97352037b309f25408d4de0c796f297c93ff194f13afdbc514a307e0ea54554"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 11,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35796,
+          "receptions": 946,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 20,
+          "queue_drops": 0,
+          "delivery_ratio": 0.979296066252588
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 12,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35796,
+          "receptions": 936,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 30,
+          "queue_drops": 0,
+          "delivery_ratio": 0.968944099378882
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 13,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 949,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 17,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9824016563146998
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 14,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 950,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 16,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9834368530020704
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 15,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 949,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 17,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9824016563146998
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 16,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 953,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 13,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9865424430641822
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 17,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 944,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 22,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9772256728778468
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 18,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 950,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 16,
+          "queue_drops": 0,
+          "delivery_ratio": 0.9834368530020704
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      },
+      {
+        "scenario": "nominal",
+        "seed": 19,
+        "success": true,
+        "completion_time_s": 48.5,
+        "sim_time_s": 48.5,
+        "tasks_done": 5,
+        "tasks_total": 5,
+        "task_done_at": {
+          "inspect_interface": 14.9,
+          "transport_component": 20.7,
+          "align_component": 40.1,
+          "secure_component": 45.1,
+          "verify_installation": 48.5
+        },
+        "comms": {
+          "packets_tx": 486,
+          "bytes_tx": 35812,
+          "receptions": 951,
+          "lost_range": 0,
+          "lost_outage": 0,
+          "lost_channel": 15,
+          "queue_drops": 0,
+          "delivery_ratio": 0.984472049689441
+        },
+        "safety": {
+          "robot_collisions": 0,
+          "structure_collisions": 0,
+          "unsafe_contact_s": 0.0,
+          "premature_releases": 0,
+          "duplicate_work_s": 0.0,
+          "min_separation_m": 0.511
+        },
+        "trace_sha256": "90e9fa248c9f428f7c36e979115ef562da17bdb9bd4fa7ec208a359200966da9"
+      }
+    ]
+  }
+}

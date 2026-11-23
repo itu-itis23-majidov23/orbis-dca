@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 TARGETS = {"dca": "Joint policy", "dca_no_reposition": "Message-value only"}
+GOSSIP = ("event_gossip_1s", "event_gossip", "event_gossip_4s")
 
 
 def load(paths: list[Path]) -> list[dict]:
@@ -114,6 +115,63 @@ def build_report(rows: list[dict]) -> str:
 
     lines += [
         "",
+        "## Joint policy vs the fastest event-triggered gossip variant",
+        "",
+        "Auction is often fastest but sends several times more data, so gossip is the closer",
+        "comparison for communication efficiency.",
+        "",
+        "| Network | Robots | Gossip variant | Time ratio | Data ratio | Result |",
+        "| --- | ---: | --- | --- | --- | --- |",
+    ]
+    gossip_counts = {"faster": 0, "slower": 0, "unclear": 0, "less data": 0, "more data": 0, "unclear data": 0}
+    beaten_on_both = 0
+    for (profile, team), policies in sorted(cells.items()):
+        if "dca" not in policies:
+            continue
+        variants = {p: policies[p] for p in GOSSIP if p in policies}
+        gossip = min(variants, key=lambda p: mean(variants[p], "time_censored_s"))
+        time_ratio = paired_ratio(policies["dca"], variants[gossip], "time_censored_s", rng)
+        data_ratio = paired_ratio(policies["dca"], variants[gossip], "kB_per_agent", rng)
+        time_call = verdict(time_ratio, "faster", "slower")
+        data_call = verdict(data_ratio, "less data", "more data")
+        gossip_counts[time_call] += 1
+        gossip_counts["unclear data" if data_call == "unclear" else data_call] += 1
+        lines.append(
+            f"| {profile} | {team} | {gossip} | {fmt(time_ratio)} | {fmt(data_ratio)} | {time_call}, {data_call} |"
+        )
+        for name, group in policies.items():
+            if name in TARGETS:
+                continue
+            slower = paired_ratio(policies["dca"], group, "time_censored_s", rng)[1] > 1.0
+            heavier = paired_ratio(policies["dca"], group, "kB_per_agent", rng)[1] > 1.0
+            beaten_on_both += int(slower and heavier)
+
+    lines += [
+        "",
+        "## Collisions by team size",
+        "",
+        "Each cell is the share of runs with any collision, then mean robot and structure",
+        "collisions per run.",
+        "",
+    ]
+    collision_teams = sorted({row["team"] for row in rows})
+    lines += [
+        "| Policy | " + " | ".join(f"{t} robots" for t in collision_teams) + " |",
+        "| --- | " + " | ".join("---" for _ in collision_teams) + " |",
+    ]
+    for policy in sorted({row["policy"] for row in rows}):
+        entries = []
+        for team in collision_teams:
+            group = [r for r in rows if r["policy"] == policy and r["team"] == team]
+            any_hit = np.mean([r["robot_collisions"] + r["structure_collisions"] > 0 for r in group])
+            entries.append(
+                f"{any_hit:.0%}, {np.mean([r['robot_collisions'] for r in group]):.2f} / "
+                f"{np.mean([r['structure_collisions'] for r in group]):.2f}"
+            )
+        lines.append(f"| {policy} | " + " | ".join(entries) + " |")
+
+    lines += [
+        "",
         "## Safety by policy, all cells",
         "",
         "| Policy | Runs | Success | Unsafe contact (s per run) | Robot collisions per run | Structure collisions per run |",
@@ -154,6 +212,15 @@ def build_report(rows: list[dict]) -> str:
             f"{counts['slower']} slower, {counts['unclear_time']} unclear; data {counts['less_data']} less, "
             f"{counts['more_data']} more, {counts['unclear_data']} unclear."
         )
+    lines.append(
+        f"- **Joint policy vs fastest gossip variant**: time {gossip_counts['faster']} faster, "
+        f"{gossip_counts['slower']} slower, {gossip_counts['unclear']} unclear; data "
+        f"{gossip_counts['less data']} less, {gossip_counts['more data']} more, "
+        f"{gossip_counts['unclear data']} unclear."
+    )
+    lines.append(
+        f"- **Baseline-cell pairs where a baseline was clearly better on both time and data**: {beaten_on_both}."
+    )
     return "\n".join(lines) + "\n"
 
 

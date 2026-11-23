@@ -99,8 +99,9 @@ What the evaluation does not support:
 
 ## Limitations
 
-- The onboard safety filter avoids other robots but does not consider the structure when it
-  sidesteps. This may contribute to structure collisions, but the cause is not confirmed.
+- The results above predate the collision fix, which corrects wall-crossing paths and makes
+  the onboard safety filter respect structure and braking limits. It removed all collisions
+  in 192 development runs, but its held-out evaluation on seeds 200 and up is still pending.
 - Robots are point masses with idealized self-localization. There is no MuJoCo physics,
   manipulation, or adhesion model yet.
 - Network parameters are engineering assumptions, not measurements of a real radio.

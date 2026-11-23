@@ -101,6 +101,10 @@ class CoordinationPolicy:
         self.avoid_radius = avoid_radius_m
         self.decision_period = decision_period_s
         self.clearance = robot.radius + 0.25
+        # Scaled missions carry proximity sensors and use the hard safety filter.
+        self._body = robot.radius + 0.05 if scenario.proximity_sensor_m > 0 else None
+        self._box_lo = np.array([b.lo for b in scenario.boxes], dtype=float).reshape(-1, 3)
+        self._box_hi = np.array([b.hi for b in scenario.boxes], dtype=float).reshape(-1, 3)
 
         task_count = len(self.index.ids)
         self._capable = np.zeros(task_count, dtype=bool)
@@ -307,59 +311,104 @@ class CoordinationPolicy:
         return desired + self._avoidance(obs)
 
     def _safety_filter(self, obs: Observation, desired: np.ndarray, idle: bool) -> np.ndarray:
-        """Limit closing speed so both robots can stop, using onboard sensing only."""
-        if obs.nearby.size == 0:
-            return desired
-        away = obs.pos - obs.nearby
-        distance = np.sqrt((away * away).sum(axis=1))
-        valid = distance > 1e-6
-        if not valid.any():
-            return desired
-        order = np.argsort(distance[valid])
-        units = (away[valid] / distance[valid][:, None])[order]
-        gaps = distance[valid][order]
+        """Keep a stopping distance to neighbors and structure, using onboard data only.
 
+        Each neighbor or nearby surface becomes a limit on velocity toward it. The final
+        command is reachable within one step, so braking is not lost to the actuator limit.
+        """
         keep_out = 2.0 * self.robot.radius + 0.3
-        command = desired.copy()
-        for side_step in (True, False):
-            for unit, gap in zip(units, gaps):
-                toward = -unit
-                closing = float(command @ toward)
-                limit = float(np.sqrt(self.robot.max_accel * max(gap - keep_out, 0.0)))
-                if closing <= limit:
-                    continue
-                command -= (closing - limit) * toward
-                if side_step:
-                    side = np.array([toward[1], -toward[0], 0.0])
-                    norm = float(np.linalg.norm(side))
-                    side = side / norm if norm > 1e-6 else np.array([1.0, 0.0, 0.0])
-                    command += side * 0.3 * min(closing - limit, 1.0)
+        surface_keep = self.robot.radius + 0.1
+        nominal = desired.copy()
+        normals: list[np.ndarray] = []
+        limits: list[np.ndarray] = []
 
-        yield_radius = 2.0 if idle else keep_out
-        for unit, gap in zip(units, gaps):
-            if gap < yield_radius:
-                command += unit * 0.5 * (1.0 - gap / yield_radius)
-        for unit, gap in zip(units, gaps):  # yielding must not close on a third robot
-            toward = -unit
-            closing = float(command @ toward)
-            limit = float(np.sqrt(self.robot.max_accel * max(gap - keep_out, 0.0)))
-            if closing > limit:
-                command -= (closing - limit) * toward
+        if obs.nearby.size:
+            offset = obs.nearby - obs.pos
+            distance = np.sqrt((offset * offset).sum(axis=1))
+            valid = distance > 1e-6
+            if valid.any():
+                order = np.argsort(distance[valid])
+                toward = (offset[valid] / distance[valid][:, None])[order]
+                gaps = distance[valid][order]
+                # Each robot of a pair is responsible for stopping within half the gap.
+                limit = self._stopping_speed((gaps - keep_out) / 2.0)
+                closing = toward @ desired
+                for direction, excess in zip(toward, closing - limit):
+                    if excess > 0:  # sidestep so head-on robots do not stall
+                        side = np.array([direction[1], -direction[0], 0.0])
+                        norm = float(np.linalg.norm(side))
+                        side = side / norm if norm > 1e-6 else np.array([1.0, 0.0, 0.0])
+                        nominal += side * 0.3 * min(float(excess), 1.0)
+                yield_radius = 2.0 if idle else keep_out
+                pressed = gaps < yield_radius
+                if pressed.any():
+                    nominal -= (toward[pressed] * 0.5 * (1.0 - gaps[pressed] / yield_radius)[:, None]).sum(axis=0)
+                normals.append(toward)
+                limits.append(limit)
+
+        if self._box_lo.size:
+            offset = np.clip(obs.pos, self._box_lo, self._box_hi) - obs.pos
+            distance = np.sqrt((offset * offset).sum(axis=1))
+            reach = self.robot.max_speed**2 / (2.0 * self.robot.max_accel) + surface_keep + 0.5
+            close = (distance > 1e-6) & (distance < reach)
+            if close.any():
+                toward = offset[close] / distance[close][:, None]
+                pressed = distance[close] < surface_keep
+                if pressed.any():
+                    nominal -= (toward[pressed] * 0.5 * (1.0 - distance[close][pressed] / surface_keep)[:, None]).sum(axis=0)
+                normals.append(toward)
+                limits.append(self._stopping_speed(distance[close] - surface_keep))
+
+        if not normals:
+            return nominal
+        return self._project_velocity(obs.vel, nominal, np.vstack(normals), np.concatenate(limits))
+
+    def _stopping_speed(self, distance: np.ndarray) -> np.ndarray:
+        """Highest speed that can stop within distance, allowing one step of reaction."""
+        lag = self.robot.max_accel * self.scenario.dt
+        return -lag + np.sqrt(lag * lag + 2.0 * self.robot.max_accel * np.maximum(distance, 0.0))
+
+    def _project_velocity(
+        self, velocity: np.ndarray, nominal: np.ndarray, normals: np.ndarray, limits: np.ndarray
+    ) -> np.ndarray:
+        """Move nominal into the velocity limits while staying reachable in one step."""
+        active = limits < self.robot.max_speed
+        if not active.any():
+            return nominal
+        normals, limits = normals[active], limits[active]
+        reach = self.robot.max_accel * self.scenario.dt
+        command = nominal
+        for _ in range(6):
+            for normal, limit in zip(normals, limits):
+                over = float(command @ normal) - float(limit)
+                if over > 0:
+                    command = command - over * normal
+            step = command - velocity
+            size = float(np.linalg.norm(step))
+            if size > reach:
+                command = velocity + step * reach / size
+            if (normals @ command <= limits + 1e-6).all():
+                break
         return command
 
     def _follow(self, obs: Observation, target: np.ndarray, due: bool) -> np.ndarray:
         key = tuple(round(v, 3) for v in target.tolist())
         boxes = self.scenario.boxes
         recheck = due or self.decision_period == 0
+        body = self._body
         if (
             key != self._goal_key
             or not self._path
-            or (recheck and not path_clear(obs.pos, self._path[0], boxes, self.clearance))
+            or (recheck and not path_clear(obs.pos, self._path[0], boxes, self.clearance, body))
         ):
-            self._path = plan_path(obs.pos, np.array(target), boxes, self.clearance)
+            self._path = plan_path(obs.pos, np.array(target), boxes, self.clearance, body)
             self._goal_key = key
 
-        while len(self._path) > 1 and np.linalg.norm(self._path[0] - obs.pos) < 0.4:
+        while (
+            len(self._path) > 1
+            and np.linalg.norm(self._path[0] - obs.pos) < 0.4
+            and (body is None or path_clear(obs.pos, self._path[1], boxes, self.clearance, body))
+        ):
             self._path.pop(0)
 
         waypoint = self._path[0]

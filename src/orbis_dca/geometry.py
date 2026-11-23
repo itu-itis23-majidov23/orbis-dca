@@ -60,12 +60,28 @@ def line_of_sight(a: np.ndarray, b: np.ndarray, boxes: tuple[Box, ...]) -> bool:
 
 
 def path_clear(
-    a: np.ndarray, b: np.ndarray, boxes: tuple[Box, ...], clearance: float
+    a: np.ndarray,
+    b: np.ndarray,
+    boxes: tuple[Box, ...],
+    clearance: float,
+    body: float | None = None,
 ) -> bool:
-    """True if a-b keeps clearance, ignoring boxes an endpoint is already inside."""
+    """True if a-b keeps clearance, ignoring boxes an endpoint is already inside.
+
+    With body set, an endpoint inside the clearance margin relaxes the check to the
+    robot's body size instead of dropping the box, so a robot near a wall cannot plan
+    straight through it.
+    """
     for box in boxes:
         grown = box.inflated(clearance)
         if grown.contains(a) or grown.contains(b):
+            if body is None:
+                continue
+            solid = box.inflated(body)
+            if solid.contains(a) or solid.contains(b):
+                continue
+            if segment_hits_box(a, b, solid):
+                return False
             continue
         if segment_hits_box(a, b, grown):
             return False
@@ -94,10 +110,14 @@ def los_blocked(
 
 
 def plan_path(
-    start: np.ndarray, goal: np.ndarray, boxes: tuple[Box, ...], clearance: float
+    start: np.ndarray,
+    goal: np.ndarray,
+    boxes: tuple[Box, ...],
+    clearance: float,
+    body: float | None = None,
 ) -> list[np.ndarray]:
     """Shortest path over inflated box corners. Returns waypoints ending at goal."""
-    if path_clear(start, goal, boxes, clearance):
+    if path_clear(start, goal, boxes, clearance, body):
         return [goal.copy()]
 
     # Search nearby obstacles first so planning cost does not grow with the structure.
@@ -107,9 +127,9 @@ def plan_path(
         for box in boxes
         if all(box.lo[i] <= high[i] and box.hi[i] >= low[i] for i in range(3))
     )
-    path = _search(start, goal, nearby, boxes, clearance)
+    path = _search(start, goal, nearby, boxes, clearance, body)
     if path is None and len(nearby) < len(boxes):
-        path = _search(start, goal, boxes, boxes, clearance)
+        path = _search(start, goal, boxes, boxes, clearance, body)
     return path if path is not None else [goal.copy()]
 
 
@@ -119,6 +139,7 @@ def _search(
     corner_boxes: tuple[Box, ...],
     boxes: tuple[Box, ...],
     clearance: float,
+    body: float | None = None,
 ) -> list[np.ndarray] | None:
     inner = [box.inflated(clearance) for box in boxes]
     nodes = [start, goal]
@@ -139,7 +160,7 @@ def _search(
         if i == 1:
             break
         for j in range(len(nodes)):
-            if j in visited or not path_clear(nodes[i], nodes[j], boxes, clearance):
+            if j in visited or not path_clear(nodes[i], nodes[j], boxes, clearance, body):
                 continue
             next_cost = cost + float(np.linalg.norm(nodes[j] - nodes[i]))
             if next_cost < best.get(j, np.inf):

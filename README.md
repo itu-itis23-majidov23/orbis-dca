@@ -19,12 +19,12 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run --extra dev pytest -q
 
 The pytest variable stops a system-wide ROS 2 install from injecting its plugins.
 
-To reproduce the Phase 2 evaluation, which took about 70 minutes with 12 workers:
+To reproduce the current Phase 2 evaluation, which took about 80 minutes with 12 workers:
 
 ```bash
 WORKERS=12 ./scripts/run_phase2.sh
-uv run python scripts/analyze_phase2.py results/phase2/heldout_small.json \
-  results/phase2/heldout_large.json --out results/phase2/comparison.md
+uv run python scripts/analyze_phase2.py results/phase2_safety/heldout_small.json \
+  results/phase2_safety/heldout_large.json --out results/phase2_safety/comparison.md
 ```
 
 ## The missions
@@ -47,29 +47,30 @@ Ground truth stays in `World`.
 
 ## Phase 2 results
 
-The policy was frozen at commit `900a349` after tuning on seeds 0-3, then evaluated once on
-seeds 100 and up. The evaluation has 1,120 runs: 10 seeds per cell for 12, 30, and 51
-robots, and 5 seeds per cell for 99 robots. The full tables are in
-[results/phase2/comparison.md](results/phase2/comparison.md).
+The current results evaluate commit `0f0dc33`, which includes the collision fix, on seeds
+200-209. Those seeds were not used in development or in the earlier evaluation. There are
+1,120 runs: 10 seeds per condition for 12, 30, and 51 robots, and 5 seeds per condition for
+99 robots. The full tables are in
+[results/phase2_safety/comparison.md](results/phase2_safety/comparison.md).
 
-| Policy | Missions completed |
-| --- | ---: |
-| ORBİS-DCA | 140/140 |
-| Message-value only (DCA without action-communication coupling) | 140/140 |
-| Event-triggered gossip, three rates | 138-139/140 |
-| Fixed-rate auction | 119/140 |
-| Centralized coordinator, two rates | 83-88/140 |
+| Policy | Missions completed | Collisions |
+| --- | ---: | ---: |
+| ORBİS-DCA | 140/140 | 0 |
+| Message-value only (DCA without action-communication coupling) | 140/140 | 0 |
+| Event-triggered gossip, three rates | 140/140 each | 0 |
+| Fixed-rate auction | 119/140 | 0 |
+| Centralized coordinator, two rates | 83-84/140 | 0 |
 
 What the evaluation supports:
 
-- **Sparse and contested networks are where DCA helps most.** On sparse networks it was
-  12-15% faster than the fastest gossip variant with 44-48% less data, although the time
-  difference at 30 robots is not statistically clear.
-- **Against the fastest gossip variant across 16 conditions,** DCA was faster in 9, never
-  clearly slower, and unclear in 7. It used less data in 11, more in 2, and was unclear in 3.
+- **No collisions occurred in any of the 1,120 runs.** All policies share the fixed planner
+  and safety filter. Before the fix, 90% of 99-robot DCA runs had a collision.
+- **DCA helps most on sparse networks and in the largest contested team.** On sparse networks
+  with 30, 51, and 99 robots it was 6-22% faster than the fastest gossip variant with 4-43%
+  less data. In the 99-robot contested condition it was 16% faster with 44% less data.
+- **Against the fastest gossip variant across 16 conditions,** DCA was faster in 5, never
+  clearly slower, and unclear in 11. It used less data in 10, more in 4, and was unclear in 2.
 - **No baseline was clearly better on both time and data** in any condition.
-- **The fixed-rate auction can still be faster.** In three conditions DCA took 12-45% longer
-  than the auction, which sent about 6 to 8 times more data.
 
 What the evaluation does not support:
 
@@ -77,10 +78,18 @@ What the evaluation does not support:
   and repositioning matched the message-value-only version. They differed on time in 2 of
   16 conditions, in opposite directions. The measured benefit comes from deciding what to
   send, not from moving to communicate.
-- **The system is not collision-safe at scale.** DCA runs with any collision rose from 20%
-  at 12 robots to 90% at 99 robots, averaging 3.8 robot and 12.5 structure collisions per
-  99-robot run. Gossip and auction show the same pattern. The centralized policy stayed at
-  5% or below but completed only 59-63% of its missions.
+- **DCA is not uniformly better.** The auction was clearly faster with 30 and 99 robots on
+  the constrained network, where DCA took 16% and 14% longer, but it sent about 6 and 9
+  times more data. On constrained networks with 12 to 51 robots, DCA used 9-29% more data
+  than the fastest gossip variant with no clear speed gain.
+- **Unsafe contact is not solved.** Robots still spend about 2.8 s per DCA or gossip run
+  working on a component that has been knocked out of position, because the news takes time
+  to reach them.
+
+The earlier evaluation of commit `900a349`, before the collision fix, is kept in
+[results/phase2/comparison.md](results/phase2/comparison.md). It showed a larger speed
+advantage. The two evaluations use different seeds, so the change cannot be attributed to
+the fix alone.
 
 ## Code map
 
@@ -99,14 +108,12 @@ What the evaluation does not support:
 
 ## Limitations
 
-- The results above predate the collision fix, which corrects wall-crossing paths and makes
-  the onboard safety filter respect structure and braking limits. It removed all collisions
-  in 192 development runs, but its held-out evaluation on seeds 200 and up is still pending.
-- Robots are point masses with idealized self-localization. There is no MuJoCo physics,
-  manipulation, or adhesion model yet.
+- The zero-collision result assumes perfect onboard proximity sensing and self-localization,
+  with no noise, dropouts, or delay. Collisions are checked every 0.2 s.
+- Robots are point masses. There is no MuJoCo physics, manipulation, or adhesion model yet.
 - Network parameters are engineering assumptions, not measurements of a real radio.
 - All baselines are our own implementations. They have not been compared with published
   multi-robot coordination algorithms such as CBBA.
-- The 99-robot cells have only 5 seeds, so their intervals are less reliable. Intervals are
-  not corrected for testing many conditions, so a few individual differences may be chance.
+- The 99-robot conditions have only 5 seeds, so their intervals are less reliable. Intervals
+  are not corrected for testing many conditions, so a few individual differences may be chance.
 - Results cover one family of assembly missions and may not transfer to other tasks.

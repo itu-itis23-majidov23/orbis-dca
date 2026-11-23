@@ -36,6 +36,15 @@ PROFILES: dict[str, CommsConfig] = {
         jitter_s=0.30,
         bandwidth_Bps=600.0,
     ),
+    # Radio range is shorter than bay spacing, so the team can partition.
+    "sparse": CommsConfig(
+        range_m=7.0,
+        base_loss=0.20,
+        occluded_loss=0.30,
+        latency_s=0.30,
+        jitter_s=0.20,
+        bandwidth_Bps=800.0,
+    ),
 }
 
 ROLES: tuple[tuple[str, tuple[str, ...]], ...] = (

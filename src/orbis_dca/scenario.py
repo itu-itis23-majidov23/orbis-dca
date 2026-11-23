@@ -93,8 +93,22 @@ class TaskIndex:
         # Tasks that unblock more downstream work matter more, with diminishing returns.
         self.urgency = np.array([1.0 + np.log1p(len(descendants(i))) for i in range(count)])
 
+        self._useful_bits: dict[tuple[str, ...], int] = {}
+
     def ready(self, done: np.ndarray) -> np.ndarray:
         return ~done & ~(self.dependencies & ~done[None, :]).any(axis=1)
+
+    def useful_bits(self, capabilities: tuple[str, ...]) -> int:
+        """Bitmask of completions that change what a robot with these skills can do."""
+        key = tuple(sorted(capabilities))
+        if key not in self._useful_bits:
+            mask = np.zeros(len(self.ids), dtype=bool)
+            for capability in key:
+                if capability in self.capability_masks:
+                    mask |= self.capability_masks[capability]
+            useful = mask | self.dependencies[mask].any(axis=0)
+            self._useful_bits[key] = sum(1 << int(i) for i in np.flatnonzero(useful))
+        return self._useful_bits[key]
 
 
 @dataclass(frozen=True)
@@ -110,6 +124,7 @@ class Scenario:
     max_time_s: float = 300.0
     work_radius: float = 0.35
     position_tolerance: float = 0.25
+    proximity_sensor_m: float = 0.0  # onboard ranging; 0 means radio-only awareness
 
     @cached_property
     def index(self) -> TaskIndex:

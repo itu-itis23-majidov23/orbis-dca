@@ -18,8 +18,14 @@ from .sim import run_episode
 
 POLICIES = {
     "auction": lambda robot, scenario: AuctionPolicy(robot, scenario, decision_period_s=0.5),
+    # Baselines are run at several communication rates so none is judged at a weak setting.
+    "event_gossip_1s": lambda robot, scenario: EventGossipPolicy(robot, scenario, heartbeat_s=1.0),
     "event_gossip": lambda robot, scenario: EventGossipPolicy(robot, scenario),
+    "event_gossip_4s": lambda robot, scenario: EventGossipPolicy(robot, scenario, heartbeat_s=4.0),
     "centralized": lambda robot, scenario: CentralizedPolicy(robot, scenario),
+    "centralized_fast": lambda robot, scenario: CentralizedPolicy(
+        robot, scenario, assign_period_s=0.5, report_period_s=1.5
+    ),
     "dca": lambda robot, scenario: DCAPolicy(robot, scenario),
     "dca_no_reposition": lambda robot, scenario: DCAPolicy(
         robot, scenario, config=DCAConfig(enable_repositioning=False)

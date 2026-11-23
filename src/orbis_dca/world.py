@@ -21,6 +21,7 @@ class Observation:
     holding: str | None  # id of the held component
     completed: tuple[str, ...]  # tasks this robot personally saw finish
     inbox: tuple[Any, ...]
+    nearby: np.ndarray | None = None  # positions from onboard proximity sensing
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,18 @@ class World:
         self._touching_structure = np.zeros(count, dtype=bool)
         self._box_lo = np.array([b.lo for b in s.boxes], dtype=float).reshape(-1, 3)
         self._box_hi = np.array([b.hi for b in s.boxes], dtype=float).reshape(-1, 3)
+        self._id_index = {rid: i for i, rid in enumerate(self._ids)}
+        self._matrix = np.array([self.pos[r] for r in self._ids])
+
+    def _sense_nearby(self, robot: str) -> np.ndarray | None:
+        sensor = self.scenario.proximity_sensor_m
+        if sensor <= 0:
+            return None
+        i = self._id_index[robot]
+        offsets = self._matrix - self._matrix[i]
+        within = (offsets * offsets).sum(axis=1) <= sensor * sensor
+        within[i] = False
+        return self._matrix[within]
 
     @property
     def complete(self) -> bool:
@@ -97,6 +110,7 @@ class World:
             holding=self._held_by.get(robot),
             completed=completed,
             inbox=tuple(inbox),
+            nearby=self._sense_nearby(robot),
         )
 
     def apply(self, t: float, dt: float, actions: dict[str, Action]) -> None:
@@ -206,6 +220,7 @@ class World:
 
     def _check_collisions(self) -> None:
         matrix = np.array([self.pos[r] for r in self._ids])
+        self._matrix = matrix
         first, second = self._upper
         if first.size:
             offsets = matrix[first] - matrix[second]

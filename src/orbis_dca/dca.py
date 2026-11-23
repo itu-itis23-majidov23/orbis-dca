@@ -2,8 +2,8 @@
 
 At each decision point a robot scores candidate physical actions together with the
 best message it could send after taking them. Message value depends on where the
-action would put the robot, because that sets who can hear it. Physical value can
-therefore include the information an action would let the robot deliver.
+action would put the robot, because that sets who can hear it. An idle robot can
+therefore choose to move purely to deliver information a teammate needs.
 
 Reasoning is bounded: a robot evaluates at most `top_k` tasks and `max_neighbors`
 peers regardless of team size. No branch of this policy tests for a specific failure.
@@ -33,22 +33,25 @@ class DCAConfig:
     top_k: int = 6
     max_neighbors: int = 16
     comm_cost_per_byte: float = 0.004
+    audience_discount: float = 0.2  # value of each recipient after the most valuable one
     coupling: float = 0.05  # weight of communication value in physical choice
     horizon_s: float = 2.0
     commit_bonus: float = 1.4
-    relay_gain: float = 0.5
+    relay_gain: float = 0.15
+    stuck_after_s: float = 4.0  # ready and unclaimed this long implies an information gap
+    plan_period_s: float = 0.5
     heartbeat_s: float = 3.0
-    heartbeat_value: float = 0.15
-    retransmit_s: float = 1.0
+    min_reach: float = 0.5
+    retransmit_s: float = 1.5
     fact_value_cap: float = 3.0
+    incidental_fact_weight: float = 0.25  # facts the recipient can only pass along
     claim_value: float = 0.4
+    claim_refresh_fraction: float = 0.6
     state_refresh_s: float = 2.0
     state_value: float = 0.1
-    collision_value: float = 0.5
     hold_beacon_value: float = 3.0
     partner_radius_m: float = 6.0
     link_alpha: float = 0.15
-    unknown_link: float = 0.2
     isolation_s: float = 6.0
     enable_repositioning: bool = True
 
@@ -71,13 +74,37 @@ class DCAPolicy(DeltaCoordination):
         self._link = np.full(count, 0.6)
         self._last_peer_seq = np.full(count, -1, dtype=np.int64)
         self._heard_at = np.full(count, -np.inf)
+        self._useful = [self.index.useful_bits(r.capabilities) for r in scenario.robots]
         self._is_manipulator = np.array(
             ["manipulate" in r.capabilities for r in scenario.robots]
         )
+        self._can_do = {
+            capability: np.array([capability in r.capabilities for r in scenario.robots])
+            for capability in self.index.capability_masks
+        }
+        self._joint_tasks: dict[str, tuple[str, ...]] = {}
+        for task in scenario.tasks:
+            if task.joint:
+                self._joint_tasks.setdefault(task.component, ())
+                self._joint_tasks[task.component] += (task.id,)
         self._move_target: np.ndarray | None = None
         self._bits_value_cache: dict[int, float] = {}
+        self._ready_since = np.where(self._ready_mask, 0.0, np.nan)
+        self._now = 0.0
+        self._next_plan = 0.0
 
     # Local link and knowledge estimates
+
+    def _ingest(self, obs: Observation) -> None:
+        self._now = obs.t
+        super()._ingest(obs)
+
+    def _mark_done(self, task_ids) -> None:
+        before = len(self.done)
+        super()._mark_done(task_ids)
+        if len(self.done) != before:
+            newly_ready = self._ready_mask & np.isnan(self._ready_since)
+            self._ready_since[newly_ready] = self._now
 
     def _receive(self, msg: DeltaMessage, t: float) -> None:
         i = self.robot_index[msg.sender]
@@ -119,40 +146,70 @@ class DCAPolicy(DeltaCoordination):
         self._bits_value_cache[bits] = value
         return value
 
+    def _peer_fact_value(self, peer: int) -> float:
+        missing = self.done_bits & ~self._peer_bits[peer]
+        if not missing:
+            return 0.0
+        useful = missing & self._useful[peer]
+        incidental = missing & ~self._useful[peer]
+        value = self._bits_value(useful) if useful else 0.0
+        if incidental:
+            value += self.config.incidental_fact_weight * self._bits_value(incidental)
+        return value
+
     def _fact_values(self, neighbors: np.ndarray, t: float) -> np.ndarray:
-        repeat = min(1.0, (t - self._last_send) / self.config.retransmit_s)
+        may_repeat = t - self._last_send >= self.config.retransmit_s
         values = np.zeros(neighbors.size)
         for k, i in enumerate(neighbors.tolist()):
             missing = self.done_bits & ~self._peer_bits[i]
-            if missing:
-                value = self._bits_value(missing)
-                values[k] = value * repeat if not (missing & ~self._sent_bits) else value
+            if missing and (may_repeat or (missing & ~self._sent_bits)):
+                values[k] = self._peer_fact_value(i)
         return values
 
-    def _claim_message_value(self, t: float) -> float:
+    def _claim_values(self, neighbors: np.ndarray, t: float) -> np.ndarray:
         claim = self._own_claim()
         if claim is None:
-            return 0.0
-        if self._sent_claim is None or self._sent_claim[0] != claim[0]:
-            return self.config.claim_value
-        if t - self._sent_claim[1] >= self.claim_ttl * 0.4:
-            return self.config.claim_value
-        return 0.0
+            return np.zeros(neighbors.size)
+        changed = self._sent_claim is None or self._sent_claim[0] != claim[0]
+        aged = (
+            self._sent_claim is not None
+            and t - self._sent_claim[1] >= self.claim_ttl * self.config.claim_refresh_fraction
+        )
+        if not (changed or aged):
+            return np.zeros(neighbors.size)
+        capability = self.scenario.task(claim[0]).capability
+        return self.config.claim_value * self._can_do[capability][neighbors]
 
     def _state_values(
         self, neighbors: np.ndarray, position: np.ndarray, obs: Observation
     ) -> np.ndarray:
         cfg = self.config
-        staleness = min((obs.t - self._last_state_send) / cfg.state_refresh_s, 1.0)
-        offsets = self._peer_pos[neighbors] - position
-        distance = np.sqrt((offsets * offsets).sum(axis=1))
-        values = staleness * cfg.state_value + cfg.collision_value * np.clip(
-            1.0 - distance / (2.0 * self.avoid_radius), 0.0, 1.0
+        since_state = obs.t - self._last_state_send
+        values = np.full(
+            neighbors.size, min(since_state / cfg.state_refresh_s, 1.0) * cfg.state_value
         )
-        if self._holding_in_place(obs):
-            partners = self._is_manipulator[neighbors] & (distance <= cfg.partner_radius_m)
-            values = values + cfg.hold_beacon_value * partners
+        if not self._holding_in_place(obs):
+            return values
+
+        partner = self._contact_partner(obs)
+        if partner is not None:
+            values = values + cfg.hold_beacon_value * (neighbors == partner)
+        else:
+            offsets = self._peer_pos[neighbors] - position
+            distance = np.sqrt((offsets * offsets).sum(axis=1))
+            nearby = self._is_manipulator[neighbors] & (distance <= cfg.partner_radius_m)
+            values = values + 0.5 * cfg.hold_beacon_value * min(since_state, 1.0) * nearby
         return values
+
+    def _contact_partner(self, obs: Observation) -> int | None:
+        for task_id in self._joint_tasks.get(obs.holding, ()):
+            if task_id in self.done:
+                continue
+            claim = self.claims.get(task_id)
+            if claim is not None and not self._expired(claim, obs.t):
+                return self.robot_index[claim.owner]
+            return None
+        return None
 
     # Joint action-communication scoring
 
@@ -164,33 +221,42 @@ class DCAPolicy(DeltaCoordination):
             size += KINEMATICS_BYTES + FLAGS_BYTES
         return size
 
+    def _aggregate(self, values: np.ndarray) -> float:
+        """Broadcast value: the best recipient counts fully, others at a discount."""
+        if values.size == 0:
+            return 0.0
+        best = float(values.max())
+        return best + self.config.audience_discount * (float(values.sum()) - best)
+
     def _best_message(self, position: np.ndarray, obs: Observation) -> tuple[float, str | None]:
         """Utility of the best transmission from a predicted position."""
         cfg = self.config
-        heartbeat = (
-            min((obs.t - self._last_send) / cfg.heartbeat_s, 2.0) * cfg.heartbeat_value
+        pressure = (
+            min((obs.t - self._last_send) / cfg.heartbeat_s, 3.0)
             if np.isfinite(self._last_send)
-            else 2.0 * cfg.heartbeat_value
+            else 3.0
         )
-        known = np.isfinite(self._peer_stamp)
-        unknown = max(int((~known).sum()) - 1, 0)
-        discovery = unknown * cfg.unknown_link * max(heartbeat, cfg.heartbeat_value)
-
-        compact = 0.0
-        full = discovery
         neighbors = self._neighbors(position)
+        reach = cfg.min_reach  # keeps an isolated robot discoverable, at a slower rate
+        compact = 0.0
+        extra_state = 0.0
         if neighbors.size:
             delivery = self._delivery(neighbors, position)
-            info = self._fact_values(neighbors, obs.t) + self._claim_message_value(obs.t) + heartbeat
-            compact = float((delivery * info).sum())
+            reach = max(reach, float(delivery.max()))
+            info = self._fact_values(neighbors, obs.t) + self._claim_values(neighbors, obs.t)
+            compact = self._aggregate(delivery * info)
             state = self._state_values(neighbors, position, obs)
-            full += compact + float((delivery * state).sum())
+            extra_state = self._aggregate(delivery * state)
 
-        compact -= cfg.comm_cost_per_byte * self._message_bytes(False)
-        full -= cfg.comm_cost_per_byte * self._message_bytes(True)
-        if max(compact, full) <= 0.0:
+        full_cost = cfg.comm_cost_per_byte * self._message_bytes(True)
+        heartbeat = pressure * full_cost * reach  # justifies a send about once per period
+        compact_utility = compact - cfg.comm_cost_per_byte * self._message_bytes(False)
+        full_utility = compact + extra_state + heartbeat - full_cost
+        if max(compact_utility, full_utility) <= 0.0:
             return 0.0, None
-        return (full, "full") if full >= compact else (compact, "compact")
+        if full_utility >= compact_utility:
+            return full_utility, "full"
+        return compact_utility, "compact"
 
     def _predicted(self, obs: Observation, target: np.ndarray) -> np.ndarray:
         offset = target - obs.pos
@@ -205,50 +271,69 @@ class DCAPolicy(DeltaCoordination):
             return 0.0
         return self.config.coupling * self._best_message(self._predicted(obs, target), obs)[0]
 
-    def _repositioning_options(self, obs: Observation, has_task: bool):
+    def _repositioning_options(self, obs: Observation) -> list[tuple[float, np.ndarray]]:
+        """Moves an idle robot could make to carry information or rejoin the team.
+
+        A carry move targets work that has sat ready and unclaimed, which is direct
+        evidence the robots able to do it have not received the enabling information.
+        """
         cfg = self.config
         options: list[tuple[float, np.ndarray]] = []
-        known = np.flatnonzero(np.isfinite(self._peer_stamp))
-        if known.size:
-            offsets = self._peer_pos[known] - obs.pos
-            distance = np.sqrt((offsets * offsets).sum(axis=1))
-            weak = (distance > 0.8 * self.range_m) | (self._link[known] < 0.25)
-            candidates = known[weak]
-            gaps = distance[weak]
-            if candidates.size > cfg.max_neighbors:
-                keep = np.argpartition(gaps, cfg.max_neighbors - 1)[: cfg.max_neighbors]
-                candidates, gaps = candidates[keep], gaps[keep]
-
+        known = np.isfinite(self._peer_stamp)
+        stuck = np.flatnonzero(
+            self._ready_mask
+            & ~self._capable
+            & (obs.t - np.nan_to_num(self._ready_since, nan=np.inf) >= cfg.stuck_after_s)
+        )
+        if stuck.size and known.any():
+            by_urgency = stuck[np.argsort(-self.index.urgency[stuck], kind="stable")]
             best_value, best_target = 0.0, None
-            for i, gap in zip(candidates.tolist(), gaps.tolist()):
-                missing = self.done_bits & ~self._peer_bits[i]
-                if not missing or gap < 1e-6:
+            for i in by_urgency[: cfg.top_k].tolist():
+                task = self.scenario.tasks[i]
+                claim = self.claims.get(task.id)
+                if claim is not None and not self._expired(claim, obs.t):
+                    continue
+                able = np.flatnonzero(known & self._can_do[task.capability])
+                if able.size == 0:
+                    continue
+                offsets = self._peer_pos[able] - obs.pos
+                distance = np.sqrt((offsets * offsets).sum(axis=1))
+                nearest = int(np.argmin(distance))
+                peer, gap = int(able[nearest]), float(distance[nearest])
+                if gap < 1e-6 or (gap <= 0.8 * self.range_m and self._link[peer] >= 0.25):
+                    continue  # a message can already reach this robot
+                if not self.done_bits & ~self._peer_bits[peer] & self._useful[peer]:
                     continue
                 travel = max(gap - 0.6 * self.range_m, 0.0)
-                value = cfg.relay_gain * self._bits_value(missing) / (
+                value = cfg.relay_gain * float(self.index.urgency[i]) / (
                     1.0 + travel / self.robot.max_speed
                 )
                 if value > best_value:
-                    peer = self._peer_pos[i]
+                    position = self._peer_pos[peer]
                     best_value = value
-                    best_target = peer + (obs.pos - peer) / gap * (0.6 * self.range_m)
+                    best_target = position + (obs.pos - position) / gap * (0.6 * self.range_m)
             if best_target is not None:
                 options.append((best_value, best_target))
 
-        if not has_task:
-            last_heard = float(self._heard_at.max())
-            silence = obs.t - last_heard if np.isfinite(last_heard) else obs.t
-            if silence >= cfg.isolation_s:
-                remaining = np.flatnonzero(~self._done_mask)
-                if remaining.size:
-                    offsets = self.index.locations[remaining] - obs.pos
-                    nearest = remaining[int(np.argmin((offsets * offsets).sum(axis=1)))]
-                    value = 0.05 + 0.2 * min(silence / 30.0, 1.0)
-                    options.append((value, self.index.locations[nearest]))
+        last_heard = float(self._heard_at.max())
+        silence = obs.t - last_heard if np.isfinite(last_heard) else obs.t
+        if silence >= cfg.isolation_s:
+            remaining = np.flatnonzero(~self._done_mask)
+            if remaining.size:
+                offsets = self.index.locations[remaining] - obs.pos
+                nearest = remaining[int(np.argmin((offsets * offsets).sum(axis=1)))]
+                value = 0.05 + 0.2 * min(silence / 30.0, 1.0)
+                options.append((value, self.index.locations[nearest]))
         return options
 
     def _plan_task(self, obs: Observation) -> None:
         cfg = self.config
+        committed = self._move_target is not None or (
+            self._active is not None and self._active.id not in self.done
+        )
+        if committed and obs.t + 1e-9 < self._next_plan:
+            return
+        self._next_plan = obs.t + cfg.plan_period_s
         ranked = self._ranked_tasks(obs, limit=cfg.top_k)
 
         best_score = self._coupled_value(obs, obs.pos)  # staying put
@@ -266,11 +351,11 @@ class DCAPolicy(DeltaCoordination):
             if best_task is None or score > best_score:
                 best_score, best_task, best_bid = score, task, bid
 
-        if cfg.enable_repositioning:
-            for value, target in self._repositioning_options(obs, bool(ranked)):
+        if cfg.enable_repositioning and not ranked:
+            for value, target in self._repositioning_options(obs):
                 score = value + self._coupled_value(obs, target)
                 if score > best_score:
-                    best_score, best_task, best_target = score, None, target
+                    best_score, best_target = score, target
 
         self._adopt(best_task, best_bid, obs.t)
         self._move_target = best_target if best_task is None else None

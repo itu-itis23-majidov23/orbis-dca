@@ -192,4 +192,5 @@ def scaled_scenario(
         disturbances=disturbances,
         dt=0.2,
         max_time_s=max_time_s,
+        proximity_sensor_m=4.0,
     )

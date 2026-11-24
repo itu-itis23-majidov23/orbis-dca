@@ -40,6 +40,8 @@ AREA_Y = (4800.0, 6800.0)
 CRASH_Y = 5700.0
 TRAIL_END_Y = 4800.0
 FORK_ARC_M = 1500.0  # the two trails of a sector share a stem up to this distance
+# Sectors fan out from the command center; this keeps neighboring search areas apart.
+SECTOR_ANGLE = 2.0 * float(np.arctan(SECTOR_WIDTH_M / 2.0 / AREA_Y[0])) + 0.05
 PERSONS_PER_SECTOR = 10
 DECOYS_PER_SECTOR = 5
 UGVS_PER_SECTOR = 2
@@ -110,6 +112,7 @@ class Brief:
     nodes: tuple[NodeSpec, ...]
     cc: np.ndarray
     cell_centers: np.ndarray
+    cell_bins: dict[tuple[int, int], tuple[int, ...]]  # spatial hash of cells by CELL_M squares
     prior: np.ndarray  # expected persons per cell before the mission
     trails: tuple[Trail, ...]
     home_trail: dict[int, int]  # UGV index to trail index
@@ -150,59 +153,78 @@ def wind_at(t: float) -> np.ndarray:
     return np.array(current, dtype=float)
 
 
-def _sector_trails(center: float) -> tuple[Trail, Trail]:
+def _rotate(points, angle: float) -> np.ndarray:
+    """Rotate from a sector's local frame (y points away from the command center)."""
+    points = np.asarray(points, dtype=float)
+    c, s = np.cos(angle), np.sin(angle)
+    return np.stack((c * points[..., 0] + s * points[..., 1], -s * points[..., 0] + c * points[..., 1]), axis=-1)
+
+
+def _sector_trails(angle: float) -> tuple[Trail, Trail]:
     def side(sign: float) -> Trail:
-        return Trail(
-            [
-                (center, 0.0),
-                (center, FORK_ARC_M),
-                (center + sign * 700.0, 2600.0),
-                (center + sign * 500.0, 3700.0),
-                (center + sign * 600.0, TRAIL_END_Y),
-            ]
-        )
+        local = [
+            (0.0, 0.0),
+            (0.0, FORK_ARC_M),
+            (sign * 700.0, 2600.0),
+            (sign * 500.0, 3700.0),
+            (sign * 600.0, TRAIL_END_Y),
+        ]
+        return Trail(_rotate(local, angle))
 
     return side(-1.0), side(1.0)
 
 
-def _cells(sectors: int) -> np.ndarray:
-    half = sectors * SECTOR_WIDTH_M / 2.0
+def _cells(angle: float) -> np.ndarray:
+    half = SECTOR_WIDTH_M / 2.0
     xs = np.arange(-half + CELL_M / 2.0, half, CELL_M)
     ys = np.arange(AREA_Y[0] + CELL_M / 2.0, AREA_Y[1], CELL_M)
     grid_x, grid_y = np.meshgrid(xs, ys)
-    return np.column_stack((grid_x.ravel(), grid_y.ravel()))
+    return _rotate(np.column_stack((grid_x.ravel(), grid_y.ravel())), angle)
 
 
 def _dead_zones(
-    profile: RadioProfile, centers: np.ndarray, rng: np.random.Generator
+    profile: RadioProfile, angles: np.ndarray, rng: np.random.Generator
 ) -> np.ndarray:
     zones: list[tuple[float, float, float]] = []
-    for center in centers:
+    for angle in angles:
         for _ in range(profile.zones_per_sector):
             radius = float(rng.uniform(*profile.zone_radius_m))
             for _ in range(50):
-                x = float(center + rng.uniform(-1100.0, 1100.0))
+                x = float(rng.uniform(-1100.0, 1100.0))
                 y = float(rng.uniform(1800.0, 6500.0))
                 if np.hypot(x, y) > radius + 400.0:  # the command center stays reachable
                     break
-            zones.append((x, y, radius))
+            gx, gy = _rotate((x, y), float(angle))
+            zones.append((float(gx), float(gy), radius))
     return np.array(zones, dtype=float).reshape(-1, 3)
 
 
-def _ridges(centers: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+def _ridges(angles: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     segments = []
-    for center in centers:
+    for angle in angles:
         for _ in range(2):
-            x = center + rng.uniform(-1200.0, 1200.0)
+            x = rng.uniform(-1200.0, 1200.0)
             y = rng.uniform(2200.0, 5400.0)
             half = rng.uniform(300.0, 800.0)
             tilt = rng.uniform(-200.0, 200.0)
-            segments.append((x - half, y - tilt, x + half, y + tilt))
+            ends = _rotate([(x - half, y - tilt), (x + half, y + tilt)], float(angle))
+            segments.append(tuple(ends.ravel()))
     return np.array(segments, dtype=float).reshape(-1, 4)
 
 
+def _cell_bins(cells: np.ndarray) -> dict[tuple[int, int], tuple[int, ...]]:
+    bins: dict[tuple[int, int], list[int]] = {}
+    for index, (x, y) in enumerate(cells.tolist()):
+        bins.setdefault((int(np.floor(x / CELL_M)), int(np.floor(y / CELL_M))), []).append(index)
+    return {key: tuple(value) for key, value in bins.items()}
+
+
 def build_search_mission(team: int, profile: str, seed: int) -> tuple[Brief, Truth]:
-    """Build a team of 2 UGVs and 8 UAVs per 10 robots, with one crash site per sector."""
+    """Build 2 UGVs and 8 UAVs per 10 robots, one crash site per sector.
+
+    Sectors fan out around the command center so every trail starts there. A single
+    sector points north.
+    """
     if team < 10 or team % 10:
         raise ValueError("team size must be a multiple of 10")
     if profile not in PROFILES:
@@ -211,12 +233,12 @@ def build_search_mission(team: int, profile: str, seed: int) -> tuple[Brief, Tru
     rng = np.random.default_rng([seed, team, 7919])
     radio = PROFILES[profile]
     sectors = team // 10
-    centers = (np.arange(sectors) - (sectors - 1) / 2.0) * SECTOR_WIDTH_M
+    angles = (np.arange(sectors) - (sectors - 1) / 2.0) * SECTOR_ANGLE
 
     trails: list[Trail] = []
     sector_trails: list[tuple[int, int]] = []
-    for center in centers:
-        west, east = _sector_trails(float(center))
+    for angle in angles:
+        west, east = _sector_trails(float(angle))
         sector_trails.append((len(trails), len(trails) + 1))
         trails += [west, east]
 
@@ -243,11 +265,13 @@ def build_search_mission(team: int, profile: str, seed: int) -> tuple[Brief, Tru
                 )
             )
 
-    cells = _cells(sectors)
-    crash = np.column_stack(
-        (centers + rng.uniform(-150.0, 150.0, sectors), CRASH_Y + rng.uniform(-150.0, 150.0, sectors))
+    cells = np.vstack([_cells(float(angle)) for angle in angles])
+    crash_local = np.column_stack(
+        (rng.uniform(-150.0, 150.0, sectors), CRASH_Y + rng.uniform(-150.0, 150.0, sectors))
     )
-    guess = crash + rng.normal(0.0, 200.0, crash.shape)  # the reported crash position is imprecise
+    guess_local = crash_local + rng.normal(0.0, 200.0, crash_local.shape)  # reported position is imprecise
+    crash = np.array([_rotate(c, float(a)) for c, a in zip(crash_local, angles)])
+    guess = np.array([_rotate(g, float(a)) for g, a in zip(guess_local, angles)])
     offsets = cells[:, None, :] - guess[None, :, :]
     density = np.exp(-(offsets * offsets).sum(axis=2) / (2.0 * 800.0**2)).sum(axis=1)
     prior = density / density.sum() * (sectors * PERSONS_PER_SECTOR)
@@ -255,12 +279,13 @@ def build_search_mission(team: int, profile: str, seed: int) -> tuple[Brief, Tru
     positions, persons, visible = [], [], []
     for k in range(sectors):
         scatter = np.clip(rng.normal(0.0, 400.0, (PERSONS_PER_SECTOR, 2)), -700.0, 700.0)
-        for point in crash[k] + scatter:
+        for point in _rotate(crash_local[k] + scatter, float(angles[k])):
             positions.append(point)
             persons.append(True)
             visible.append((True, True))
         for _ in range(DECOYS_PER_SECTOR):
-            positions.append(crash[k] + np.clip(rng.normal(0.0, 500.0, 2), -800.0, 800.0))
+            offset = np.clip(rng.normal(0.0, 500.0, 2), -800.0, 800.0)
+            positions.append(_rotate(crash_local[k] + offset, float(angles[k])))
             persons.append(False)
             sensor = int(rng.integers(2))  # debris or a hot engine shows on only one sensor
             visible.append((sensor == EO, sensor == IR))
@@ -283,25 +308,27 @@ def build_search_mission(team: int, profile: str, seed: int) -> tuple[Brief, Tru
         trail = pair[int(rng.integers(2))]
         blocked[trail] = float(trails[trail].length * rng.uniform(0.5, 0.85))
 
-    half = sectors * SECTOR_WIDTH_M / 2.0
+    outline = np.vstack([cells] + [trail.points for trail in trails])
+    low, high = outline.min(axis=0) - 300.0, outline.max(axis=0) + 300.0
     brief = Brief(
         name=f"search-{team}-{profile}",
         nodes=tuple(nodes),
         cc=np.zeros(2),
         cell_centers=cells,
+        cell_bins=_cell_bins(cells),
         prior=prior,
         trails=tuple(trails),
         home_trail=home_trail,
         sector_trails=tuple(sector_trails),
-        ridges=_ridges(centers, rng),
+        ridges=_ridges(angles, rng),
         persons=sectors * PERSONS_PER_SECTOR,
-        bounds=(-half - 300.0, -300.0, half + 300.0, AREA_Y[1] + 300.0),
+        bounds=(float(low[0]), float(low[1]), float(high[0]), float(high[1])),
     )
     truth = Truth(
         objects=np.array(positions, dtype=float)[order],
         is_person=np.array(persons, dtype=bool)[order],
         visible=np.array(visible, dtype=bool)[order],
-        zones=_dead_zones(radio, centers, rng),
+        zones=_dead_zones(radio, angles, rng),
         blocked_arc=blocked,
         sensor_faults=sensor_faults,
         battery_faults=battery_faults,

@@ -8,6 +8,7 @@ dependencies = ["numpy>=2.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+viz = ["mujoco>=3.2", "matplotlib>=3.8"]
 
 [project.scripts]
 orbis-dca = "orbis_dca.cli:main"

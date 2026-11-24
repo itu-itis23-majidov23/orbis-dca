@@ -144,10 +144,6 @@ class SearchPolicy:
         self.cells = brief.cell_centers
         self.prior = brief.prior
         count = brief.count
-        self._cell_x0 = float(self.cells[:, 0].min())
-        self._cell_y0 = float(self.cells[:, 1].min())
-        self._cell_nx = int(np.unique(self.cells[:, 0]).size)
-        self._cell_ny = int(np.unique(self.cells[:, 1]).size)
         self._miss_table = config.miss_per_scan ** np.arange(4)
 
         self.is_ugv = np.array([n.kind == "ugv" for n in brief.nodes])
@@ -373,25 +369,17 @@ class SearchPolicy:
     def _dismissed(self, obj: int) -> bool:
         return any(sensor >= NOT_SEEN_OFFSET for sensor, _ in self.sights.get(obj, {}))
 
-    def _cell_of(self, pos: np.ndarray) -> int | None:
-        ix = int(round((float(pos[0]) - self._cell_x0) / CELL_M))
-        iy = int(round((float(pos[1]) - self._cell_y0) / CELL_M))
-        if 0 <= ix < self._cell_nx and 0 <= iy < self._cell_ny:
-            return iy * self._cell_nx + ix
-        return None
-
     def _mark_scan(self, obs: NodeObs) -> None:
         if not self.is_uav or obs.docked_on >= 0 or not obs.sensor_ok:
             return
         x, y = float(obs.pos[0]), float(obs.pos[1])
-        center_x = int(round((x - self._cell_x0) / CELL_M))
-        center_y = int(round((y - self._cell_y0) / CELL_M))
-        for iy in range(max(center_y - 1, 0), min(center_y + 2, self._cell_ny)):
-            for ix in range(max(center_x - 1, 0), min(center_x + 2, self._cell_nx)):
-                dx = self._cell_x0 + ix * CELL_M - x
-                dy = self._cell_y0 + iy * CELL_M - y
-                cell = iy * self._cell_nx + ix
-                if dx * dx + dy * dy > SCAN_RADIUS_M**2 or obs.t - self._own_scan[cell] < 60.0:
+        bin_x, bin_y = int(np.floor(x / CELL_M)), int(np.floor(y / CELL_M))
+        for key in ((bin_x + dx, bin_y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+            for cell in self.brief.cell_bins.get(key, ()):
+                cx, cy = self.cells[cell]
+                if (cx - x) ** 2 + (cy - y) ** 2 > SCAN_RADIUS_M**2:
+                    continue
+                if obs.t - self._own_scan[cell] < 60.0:
                     continue
                 self._own_scan[cell] = obs.t
                 self.scans[cell] = min(int(self.scans[cell]) + 1, 3)

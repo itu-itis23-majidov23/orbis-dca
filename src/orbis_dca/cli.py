@@ -12,6 +12,8 @@ from .experiments import POLICIES, run_matrix, write_results
 from .experiments import summarize as summarize_matrix
 from .scaled import PROFILES
 from .scenario import SCENARIOS, build_scenario
+from .search.mission import PROFILES as SEARCH_PROFILES
+from .search.run import SEARCH_POLICIES, run_search_matrix, write_search_results
 from .sim import RunResult, run_episode
 
 
@@ -66,7 +68,25 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("--workers", type=int, default=10)
     compare.add_argument("--out", type=Path)
 
+    search = commands.add_parser("search", help="compare policies on the search-and-report mission")
+    search.add_argument("--policies", nargs="+", choices=sorted(SEARCH_POLICIES), default=sorted(SEARCH_POLICIES))
+    search.add_argument("--teams", nargs="+", type=int, default=[10, 20])
+    search.add_argument("--profiles", nargs="+", choices=sorted(SEARCH_PROFILES), default=sorted(SEARCH_PROFILES))
+    search.add_argument("--seeds", type=int, default=10)
+    search.add_argument("--seed-start", type=int, default=0)
+    search.add_argument("--workers", type=int, default=4)
+    search.add_argument("--out", type=Path)
+
     args = parser.parse_args(argv)
+    if args.command == "search":
+        seeds = list(range(args.seed_start, args.seed_start + args.seeds))
+        rows = run_search_matrix(args.policies, args.teams, args.profiles, seeds, args.workers)
+        columns = ("team", "profile", "policy", "seed", "persons_reported", "mean_report_time_s", "kB_per_agent", "collisions")
+        print_table([{key: row[key] for key in columns} for row in rows])
+        if args.out:
+            write_search_results(rows, args.out)
+        return 0
+
     if args.command == "compare":
         seeds = list(range(args.seed_start, args.seed_start + args.seeds))
         rows = run_matrix(args.policies, args.teams, args.profiles, seeds, args.workers)

@@ -11,7 +11,7 @@ import numpy as np
 from .experiments import POLICIES, run_matrix, write_results
 from .experiments import summarize as summarize_matrix
 from .scaled import PROFILES
-from .scenario import SCENARIOS, build_scenario
+from .scenario import NOISE_LEVELS, SCENARIOS, build_scenario
 from .search.mission import PROFILES as SEARCH_PROFILES
 from .search.run import SEARCH_POLICIES, run_search_matrix, write_search_results
 from .sim import RunResult, run_episode
@@ -65,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("--profiles", nargs="+", choices=sorted(PROFILES), default=sorted(PROFILES))
     compare.add_argument("--seeds", type=int, default=10)
     compare.add_argument("--seed-start", type=int, default=0)
+    compare.add_argument("--noise", nargs="+", choices=sorted(NOISE_LEVELS), default=["none"])
     compare.add_argument("--workers", type=int, default=10)
     compare.add_argument("--out", type=Path)
 
@@ -89,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "compare":
         seeds = list(range(args.seed_start, args.seed_start + args.seeds))
-        rows = run_matrix(args.policies, args.teams, args.profiles, seeds, args.workers)
+        rows = run_matrix(args.policies, args.teams, args.profiles, seeds, args.workers, tuple(args.noise))
         summary = summarize_matrix(rows)
         columns = (
             "profile", "team", "policy", "seeds", "success", "time_censored_s",

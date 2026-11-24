@@ -9,7 +9,7 @@ import numpy as np
 
 from .comms import CommsConfig, Outage
 from .geometry import Box
-from .scenario import ComponentSpec, Disturbance, RobotSpec, Scenario, TaskSpec
+from .scenario import ComponentSpec, Disturbance, RobotSpec, Scenario, SensingNoise, TaskSpec
 
 PROFILES: dict[str, CommsConfig] = {
     "nominal": CommsConfig(
@@ -168,6 +168,7 @@ def scaled_scenario(
     layout_seed: int = 0,
     spacing: float = 9.0,
     max_time_s: float = 900.0,
+    sensing: SensingNoise = SensingNoise(),
 ) -> Scenario:
     """Build a team of n robots assembling n//3 bays, outward from the center bay."""
     if n_robots < 3:
@@ -202,4 +203,5 @@ def scaled_scenario(
         dt=0.2,
         max_time_s=max_time_s,
         proximity_sensor_m=4.0,
+        sensing=sensing,
     )

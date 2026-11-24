@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -61,6 +62,7 @@ class World:
     done_at: dict[str, float] = field(init=False)
     holder: dict[str, str | None] = field(init=False)
     safety: SafetyStats = field(init=False, default_factory=SafetyStats)
+    rng: np.random.Generator | None = None  # needed only when sensing noise is configured
 
     def __post_init__(self) -> None:
         s = self.scenario
@@ -83,16 +85,43 @@ class World:
         self._box_hi = np.array([b.hi for b in s.boxes], dtype=float).reshape(-1, 3)
         self._id_index = {rid: i for i, rid in enumerate(self._ids)}
         self._matrix = np.array([self.pos[r] for r in self._ids])
+        noise = s.sensing
+        self._noisy = noise.active
+        if self._noisy:
+            if self.rng is None:
+                self.rng = np.random.default_rng(0)
+            self._bias = {r: self.rng.normal(0.0, noise.position_bias_m, 3) for r in self._ids}
+            self._history: deque[np.ndarray] = deque([self._matrix.copy()], maxlen=noise.delay_steps + 1)
 
-    def _sense_nearby(self, robot: str) -> np.ndarray | None:
+    def _sense_nearby(self, robot: str, believed: np.ndarray | None = None) -> np.ndarray | None:
         sensor = self.scenario.proximity_sensor_m
         if sensor <= 0:
             return None
         i = self._id_index[robot]
-        offsets = self._matrix - self._matrix[i]
+        if not self._noisy:
+            offsets = self._matrix - self._matrix[i]
+            within = (offsets * offsets).sum(axis=1) <= sensor * sensor
+            within[i] = False
+            return self._matrix[within]
+        # Ranging measures offsets from the robot, so its own localization error cancels;
+        # the scan can be old, noisy, and miss neighbors.
+        noise = self.scenario.sensing
+        scan = self._history[0]
+        offsets = scan - scan[i]
         within = (offsets * offsets).sum(axis=1) <= sensor * sensor
         within[i] = False
-        return self._matrix[within]
+        within &= self.rng.random(len(within)) >= noise.dropout
+        measured = offsets[within] + self.rng.normal(0.0, noise.neighbor_noise_m, (int(within.sum()), 3))
+        return believed + measured
+
+    def _believed_position(self, robot: str) -> np.ndarray:
+        noise = self.scenario.sensing
+        keep = np.exp(-self.scenario.dt / noise.bias_time_s)
+        self._bias[robot] = keep * self._bias[robot] + self.rng.normal(
+            0.0, noise.position_bias_m * np.sqrt(1.0 - keep * keep), 3
+        )
+        jitter = self.rng.normal(0.0, noise.position_jitter_m, 3)
+        return self.pos[robot] + self._bias[robot] + jitter
 
     @property
     def complete(self) -> bool:
@@ -102,15 +131,16 @@ class World:
         completed = tuple(self._completed[robot])
         if completed:
             self._completed[robot] = []
+        position = self._believed_position(robot) if self._noisy else self.pos[robot].copy()
         return Observation(
             t=t,
             robot_id=robot,
-            pos=self.pos[robot].copy(),
+            pos=position,
             vel=self.vel[robot].copy(),
             holding=self._held_by.get(robot),
             completed=completed,
             inbox=tuple(inbox),
-            nearby=self._sense_nearby(robot),
+            nearby=self._sense_nearby(robot, position),
         )
 
     def apply(self, t: float, dt: float, actions: dict[str, Action]) -> None:
@@ -221,6 +251,8 @@ class World:
     def _check_collisions(self) -> None:
         matrix = np.array([self.pos[r] for r in self._ids])
         self._matrix = matrix
+        if self._noisy:
+            self._history.append(matrix.copy())
         first, second = self._upper
         if first.size:
             offsets = matrix[first] - matrix[second]

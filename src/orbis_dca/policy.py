@@ -91,6 +91,7 @@ class CoordinationPolicy:
         gate_max_age_s: float = 1.0,
         avoid_radius_m: float = 1.4,
         decision_period_s: float = 0.0,
+        robust_sensing: bool = False,
     ) -> None:
         self.robot = robot
         self.scenario = scenario
@@ -100,9 +101,24 @@ class CoordinationPolicy:
         self.gate_max_age = gate_max_age_s
         self.avoid_radius = avoid_radius_m
         self.decision_period = decision_period_s
-        self.clearance = robot.radius + 0.25
+        # With robust sensing, margins grow with the sensor specification: three standard
+        # deviations of error, plus how far two robots can close during a stale scan.
+        noise = scenario.sensing
+        self._surface_margin = 0.0
+        self._neighbor_margin = 0.0
+        self._track_dropouts = robust_sensing and noise.active
+        if robust_sensing:
+            self_error = float(np.hypot(noise.position_bias_m, noise.position_jitter_m))
+            self._surface_margin = 3.0 * self_error
+            self._neighbor_margin = 3.0 * noise.neighbor_noise_m + (
+                noise.delay_steps * scenario.dt * 2.0 * robot.max_speed
+            )
+        self._last_scan: np.ndarray | None = None
+        self.clearance = robot.radius + 0.25 + self._surface_margin
         # Scaled missions carry proximity sensors and use the hard safety filter.
-        self._body = robot.radius + 0.05 if scenario.proximity_sensor_m > 0 else None
+        self._body = (
+            robot.radius + 0.05 + self._surface_margin if scenario.proximity_sensor_m > 0 else None
+        )
         self._box_lo = np.array([b.lo for b in scenario.boxes], dtype=float).reshape(-1, 3)
         self._box_hi = np.array([b.hi for b in scenario.boxes], dtype=float).reshape(-1, 3)
 
@@ -316,14 +332,15 @@ class CoordinationPolicy:
         Each neighbor or nearby surface becomes a limit on velocity toward it. The final
         command is reachable within one step, so braking is not lost to the actuator limit.
         """
-        keep_out = 2.0 * self.robot.radius + 0.3
-        surface_keep = self.robot.radius + 0.1
+        keep_out = 2.0 * self.robot.radius + 0.3 + self._neighbor_margin
+        surface_keep = self.robot.radius + 0.1 + self._surface_margin
         nominal = desired.copy()
         normals: list[np.ndarray] = []
         limits: list[np.ndarray] = []
 
-        if obs.nearby.size:
-            offset = obs.nearby - obs.pos
+        nearby = self._tracked(obs.nearby)
+        if nearby.size:
+            offset = nearby - obs.pos
             distance = np.sqrt((offset * offset).sum(axis=1))
             valid = distance > 1e-6
             if valid.any():
@@ -362,6 +379,19 @@ class CoordinationPolicy:
         if not normals:
             return nominal
         return self._project_velocity(obs.vel, nominal, np.vstack(normals), np.concatenate(limits))
+
+    def _tracked(self, scan: np.ndarray) -> np.ndarray:
+        """Keep neighbors seen last step but missing now, since a scan can drop them."""
+        if not self._track_dropouts:
+            return scan
+        previous, self._last_scan = self._last_scan, scan
+        if previous is None or previous.size == 0:
+            return scan
+        if scan.size == 0:
+            return previous
+        gaps = np.linalg.norm(previous[:, None, :] - scan[None, :, :], axis=2)
+        missing = gaps.min(axis=1) > 0.6
+        return np.vstack((scan, previous[missing])) if missing.any() else scan
 
     def _stopping_speed(self, distance: np.ndarray) -> np.ndarray:
         """Highest speed that can stop within distance, allowing one step of reaction."""

@@ -46,7 +46,7 @@ def run_episode(
 ) -> RunResult:
     factory = policy_factory or (lambda robot, scn: AuctionPolicy(robot, scn))
     robot_ids = [r.id for r in scenario.robots]
-    world = World(scenario)
+    world = World(scenario, rng=np.random.default_rng([seed, 4242]))
     network = Network(
         scenario.comms, robot_ids, scenario.boxes, np.random.default_rng(seed)
     )

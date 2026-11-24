@@ -53,6 +53,32 @@ class Disturbance:
     delta_v: Vec3
 
 
+@dataclass(frozen=True)
+class SensingNoise:
+    """Onboard sensing errors. Robots know these values as a sensor specification."""
+
+    position_bias_m: float = 0.0  # slowly drifting self-localization error, standard deviation
+    bias_time_s: float = 10.0  # correlation time of that drift
+    position_jitter_m: float = 0.0  # independent self-localization error each step
+    neighbor_noise_m: float = 0.0  # error on each sensed neighbor offset
+    dropout: float = 0.0  # chance a neighbor is missed in one scan
+    delay_steps: int = 0  # age of each proximity scan, in simulation steps
+
+    @property
+    def active(self) -> bool:
+        return any(
+            (self.position_bias_m, self.position_jitter_m, self.neighbor_noise_m, self.dropout, self.delay_steps)
+        )
+
+
+NOISE_LEVELS = {
+    "none": SensingNoise(),
+    "low": SensingNoise(0.03, 10.0, 0.02, 0.05, 0.05, 0),
+    "medium": SensingNoise(0.08, 10.0, 0.04, 0.10, 0.15, 1),
+    "high": SensingNoise(0.15, 10.0, 0.08, 0.20, 0.30, 1),
+}
+
+
 class TaskIndex:
     """Array views of the mission, shared read-only by all policies."""
 
@@ -125,6 +151,7 @@ class Scenario:
     work_radius: float = 0.35
     position_tolerance: float = 0.25
     proximity_sensor_m: float = 0.0  # onboard ranging; 0 means radio-only awareness
+    sensing: SensingNoise = SensingNoise()
 
     @cached_property
     def index(self) -> TaskIndex:

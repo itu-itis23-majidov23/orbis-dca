@@ -14,6 +14,7 @@ from .baselines import CentralizedPolicy, EventGossipPolicy
 from .dca import DCAConfig, DCAPolicy
 from .policy import AuctionPolicy
 from .scaled import scaled_scenario
+from .scenario import NOISE_LEVELS
 from .sim import run_episode
 
 POLICIES = {
@@ -30,17 +31,27 @@ POLICIES = {
     "dca_no_reposition": lambda robot, scenario: DCAPolicy(
         robot, scenario, config=DCAConfig(enable_repositioning=False)
     ),
+    # Phase 4: the same policies with safety margins sized from the sensor specification.
+    "auction_robust": lambda robot, scenario: AuctionPolicy(
+        robot, scenario, decision_period_s=0.5, robust_sensing=True
+    ),
+    "event_gossip_1s_robust": lambda robot, scenario: EventGossipPolicy(
+        robot, scenario, heartbeat_s=1.0, robust_sensing=True
+    ),
+    "dca_robust": lambda robot, scenario: DCAPolicy(robot, scenario, robust_sensing=True),
 }
 
 
-def run_cell(cell: tuple[str, int, str, int]) -> dict:
-    policy, team, profile, seed = cell
-    scenario = scaled_scenario(team, profile, layout_seed=seed)
+def run_cell(cell: tuple) -> dict:
+    policy, team, profile, seed = cell[:4]
+    noise = cell[4] if len(cell) > 4 else "none"
+    scenario = scaled_scenario(team, profile, layout_seed=seed, sensing=NOISE_LEVELS[noise])
     result = run_episode(scenario, seed, POLICIES[policy])
     return {
         "policy": policy,
         "team": team,
         "profile": profile,
+        "noise": noise,
         "seed": seed,
         "success": int(result.success),
         "tasks_done_frac": result.tasks_done / result.tasks_total,
@@ -100,8 +111,16 @@ def run_matrix(
     profiles: list[str],
     seeds: list[int],
     workers: int,
+    noise_levels: tuple[str, ...] = ("none",),
 ) -> list[dict]:
-    cells = [(p, n, prof, s) for prof in profiles for n in teams for p in policies for s in seeds]
+    cells = [
+        (p, n, prof, s, noise)
+        for noise in noise_levels
+        for prof in profiles
+        for n in teams
+        for p in policies
+        for s in seeds
+    ]
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     with ProcessPoolExecutor(max_workers=workers) as pool:

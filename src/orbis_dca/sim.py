@@ -42,11 +42,16 @@ class RunResult:
 
 
 def run_episode(
-    scenario: Scenario, seed: int = 0, policy_factory: PolicyFactory | None = None
+    scenario: Scenario,
+    seed: int = 0,
+    policy_factory: PolicyFactory | None = None,
+    world_factory: Callable[..., World] = World,
+    on_step: Callable[[float, World], None] | None = None,
 ) -> RunResult:
+    """Run one episode. `world_factory` can swap in a physics engine with the same interface."""
     factory = policy_factory or (lambda robot, scn: AuctionPolicy(robot, scn))
     robot_ids = [r.id for r in scenario.robots]
-    world = World(scenario, rng=np.random.default_rng([seed, 4242]))
+    world = world_factory(scenario, rng=np.random.default_rng([seed, 4242]))
     network = Network(
         scenario.comms, robot_ids, scenario.boxes, np.random.default_rng(seed)
     )
@@ -72,6 +77,8 @@ def run_episode(
             for message in action.outgoing:
                 network.submit(rid, message, message.size_bytes)
         world.apply(t, scenario.dt, actions)
+        if on_step is not None:
+            on_step(t + scenario.dt, world)
 
         for rid in ordered_ids:
             trace.update((np.round(world.pos[rid], 6) + 0.0).tobytes())

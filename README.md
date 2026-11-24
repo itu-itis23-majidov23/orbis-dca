@@ -2,10 +2,10 @@
 
 Research simulator for distributed collaborative autonomy. Heterogeneous robots choose their
 next action, coordination partners, and outgoing messages while the network degrades. There
-are two mission families: orbital infrastructure assembly, and a ground search-and-report
-mission with UGVs and UAVs.
+are three mission families: orbital infrastructure assembly, a ground search-and-report
+mission with UGVs and UAVs, and outfitting a space station corridor with walking robotic arms.
 
-**Status:** simulation-based research prototype. Phases 1-5 are complete. Nothing has run on
+**Status:** simulation-based research prototype. Phases 1-6 are complete. Nothing has run on
 hardware, and no funding or program participation is implied.
 
 | Phase | Question | Outcome |
@@ -15,6 +15,7 @@ hardware, and no funding or program participation is implied.
 | 3 | Does moving to communicate and choosing what to send, together, beat either alone? | No. Pre-registered criterion met in 1 of 9 conditions |
 | 4 | Do safety margins keep robots apart under noisy sensing? | Up to medium noise. Criterion not met: 2 collisions at high noise |
 | 5 | Do results hold on rigid-body physics? Can we show it? | Times within 1-8%; five demo videos |
+| 6 | Can walking magnetic arms outfit a station corridor together over a degraded network? | No. Criterion not met: 2 contacts between arms in 60 ORBİS runs. It completed 59 of 60 and beat the coordinator on degraded networks |
 
 ## Run it
 
@@ -26,6 +27,8 @@ uv run orbis-dca compare --teams 12 --profiles constrained --noise medium \
   --policies dca dca_robust --seeds 2 --out /tmp/noise.json
 uv run orbis-dca search --teams 10 --profiles dead_zone \
   --policies joint motion comm_forward --seeds 2 --out /tmp/search.json
+uv run orbis-dca station --teams 4 --profiles constrained --policies orbis central --seeds 2 \
+  --out /tmp/station.json
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 uv run --extra dev pytest -q
 ```
 
@@ -38,6 +41,9 @@ the path.
 uv sync --extra dev --extra viz
 MUJOCO_GL=egl uv run python scripts/run_phase5_physics.py --out results/phase5
 MUJOCO_GL=egl uv run python scripts/make_media.py
+blender -b -P scripts/station_assets.py -- assets/station   # rebuild the station part models
+uv run python scripts/make_station_video.py --team 8 --profile constrained --seed 0 \
+  --speed 10 --out media/station_8_robots.mp4
 ```
 
 ### Reproducing the held-out evaluations
@@ -51,6 +57,7 @@ files and write `comparison.md`.
 | 2 | `WORKERS=12 ./scripts/run_phase2.sh` | 1,120 | about 80 min |
 | 3 | `WORKERS=5 ./scripts/run_phase3.sh` | 1,000 | about 2 h 20 min |
 | 4 | `WORKERS=5 ./scripts/run_phase4.sh` | 420 | about 30 min |
+| 6 | `WORKERS=10 ./scripts/run_phase6.sh` | 300 | about 3 h 50 min |
 
 ```bash
 uv run python scripts/analyze_phase3.py results/phase3/heldout_small.json \
@@ -117,6 +124,38 @@ The policies form a two-by-two design:
 Motion adaptation lets UAVs choose to deliver evidence or act as a relay, and lets UGVs
 decide whether to carry reports back into radio range. Communication adaptation sends each
 item by its estimated value per byte instead of on a timer.
+
+### Station corridor (Phase 6)
+
+Robots on a space station are not drones. ORBİS station robots are 1.5 m six-axis arms
+(foot, wrist, two 0.59 m links, wrist, foot) with a switchable electromagnetic foot at each
+end, in the spirit of a MagSafe puck. They walk end over end on ferromagnetic discs set into
+the deck, walls and overhead on a 0.5 m grid: one foot stays latched, the other swings to the
+next disc and latches, and an arm never releases its last latched foot. Each foot carries a
+swappable tool head (gripper, fastener or camera), and tools are swapped at racks.
+
+The mission outfits a 2 m x 2 m x 12 m corridor: 4 robots install 2 units, 8 robots install
+4. For each site a camera inspects the receptacle, a fastener prepares it if needed, grippers
+carry the unit from stowage by repeated pick and place on discs, one gripper puts it in the
+receptacle and holds it while a fastener fastens a side flange, and a camera verifies it.
+Every mission injects bad discs, prep needs, one tool failure and one robot failure, unannounced.
+
+The simulator plans every swing with exact inverse kinematics and checks the whole swept
+volume (arm and carried unit) against arms and units sensed within 3 m before moving. Safety
+does not depend on the radio. A robot blocked for a few seconds shows a short-range make-way signal.
+
+| Network | Range | Loss | Rate | Other |
+| --- | --- | --- | --- | --- |
+| `nominal` | 30 m | 1% | 4 kB/s | |
+| `constrained` | 5 m | 15% | 600 B/s | |
+| `contested` | 3.5 m | 30% | 300 B/s | 25% of robots lose radio for 10 s every 30 s |
+
+| Policy | How work is shared |
+| --- | --- |
+| `orbis` | Each robot claims the task it can do at the lowest weighted cost; a stalled robot's claim gets dearer, so teammates take over. Facts are sent when they change, most important first, and forwarded once |
+| `orbis_relay` | `orbis` plus relay hand-offs (an idle gripper waits ahead of a carried unit); an ablation |
+| `gossip_1s`, `gossip_3s` | Same allocation; every robot broadcasts every fact every 1 or 3 s |
+| `central` | A station coordinator, with its radio at the hatch, assigns tasks; robots relay reports and assignments |
 
 ## Results
 
@@ -243,6 +282,84 @@ The videos in [media/](media) are renders of simulations, not hardware:
 | `assembly_18_robots_blender.mp4` | The same mission and seed, exported from MuJoCo and rendered in Blender Eevee |
 | `search_10_robots_dead_zone.mp4` | Joint policy, 10 robots, one dead zone; 10 of 10 persons reported |
 | `search_50_robots_multi_zone.mp4` | Joint policy, 50 robots, three dead zones per sector; 49 of 50 reported |
+| `station_8_robots.mp4` | ORBİS, 8 walking arms on the constrained network, development seed 0; 4 units installed in 724 s with no contact. Blender Eevee, 10 times real speed |
+
+### Phase 6: station corridor
+
+The protocol in [docs/phase6_protocol.md](docs/phase6_protocol.md) was committed before the
+runs. The evaluation covers frozen commit `69fcb27` on held-out seeds 600-609: teams of 4 and
+8, three networks, five policies, 300 runs. Full tables are in
+[results/phase6/comparison.md](results/phase6/comparison.md).
+
+The criterion had three parts: no contact in any ORBİS run; at least 80% of the possible runs
+completed in every condition; and, in at least 3 of the 4 `constrained` and `contested`
+conditions, clearly faster than the central coordinator, not clearly slower than 1 s gossip,
+and clearly less data than 1 s gossip. **Two ORBİS runs had a contact between the feet of two
+arms, so the criterion was not met.** The other two parts were met: ORBİS completed 59 of 60
+runs, and the degraded-network part held in all 4 conditions. Development had pointed the
+other way, with no ORBİS contacts and the degraded-network part met in only 1 of 4.
+
+Completed runs, out of 10 per condition:
+
+| Team | Network | `orbis` | `orbis_relay` | `gossip_1s` | `gossip_3s` | `central` |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 4 | `nominal` | 10 | 10 | 9 | 9 | 10 |
+| 4 | `constrained` | 10 | 10 | 10 | 9 | 9 |
+| 4 | `contested` | 9 | 10 | 9 | 8 | 5 |
+| 8 | `nominal` | 10 | 9 | 9 | 10 | 8 |
+| 8 | `constrained` | 10 | 9 | 9 | 10 | 8 |
+| 8 | `contested` | 10 | 9 | 6 | 7 | 7 |
+| | **All** | **59** | 57 | 52 | 53 | 47 |
+
+ORBİS against the coordinator and 1 s gossip. Ratios are ORBİS divided by the other policy,
+geometric means over paired seeds; runs that did not finish count as 3600 s. "Clear" means
+the 95% interval excludes 1.
+
+| Team | Network | ORBİS kB per robot | Time vs `central` | Time vs `gossip_1s` | Data vs `gossip_1s` |
+| ---: | --- | ---: | --- | --- | --- |
+| 4 | `nominal` | 23 | 1.07, unclear | 0.84, unclear | 0.11 |
+| 4 | `constrained` | 21 | 0.67, faster | 1.00, unclear | 0.12 |
+| 4 | `contested` | 24 | 0.42, faster | 1.15, unclear | 0.12 |
+| 8 | `nominal` | 48 | 0.65, faster | 0.80, faster | 0.08 |
+| 8 | `constrained` | 50 | 0.56, faster | 0.84, unclear | 0.13 |
+| 8 | `contested` | 38 | 0.42, faster | 0.39, faster | 0.09 |
+
+What the evaluation supports:
+
+- **ORBİS kept the work going as the network degraded.** It completed 59 of 60 runs; the
+  coordinator completed 47 and 1 s gossip 52. With 4 robots on `contested`, the coordinator
+  finished 5 of 10.
+- **It was clearly faster than the coordinator in 5 of 6 conditions** and level with it on
+  the 4-robot `nominal` network. Much of the gap comes from coordinator runs that did not
+  finish and count as 3600 s.
+- **It sent 8-12 times less data than 1 s gossip and 3-7 times less than 3 s gossip**, and
+  was not clearly slower than either in any condition. It was clearly faster than 1 s gossip
+  with 8 robots on `nominal` and `contested`.
+- **The secondary criterion was met in all 6 conditions:** clearly less data per robot per
+  minute than both gossip policies, and completions within one of the best policy.
+- **Relay hand-offs did not help**, as in development. `orbis` was clearly faster than
+  `orbis_relay` in 3 conditions and not clearly slower in any.
+- No run was blocked by the failed robot, and no arm touched the structure or a standing unit
+  in any of the 300 runs.
+
+What the evaluation does not support:
+
+- **The swing safety check is not contact-free.** 4 of 300 runs had a contact between two
+  arms: `orbis` 2, `orbis_relay` 1 and `gossip_3s` 1. Replays show the same failure each
+  time. Two arms walking toward each other each start a 10 s swing while the other's centre
+  is just beyond the 3 m sensing range (3.00-3.08 m), so neither checks the other, and the
+  swings end on the same disc or neighbouring discs. The deepest overlap was 18 cm, two feet
+  on one disc. The check uses the arms' separation when the swing starts, but two swings
+  toward each other close about 2 m. The seed 600 contact happens at 84 s, before `orbis` and
+  `orbis_relay` behave differently, so both runs have it. Development seeds 0-3 never
+  produced it. Six runs of other policies came within the 8 cm margin without touching.
+- The cause has not been fixed. A fix would change the frozen code and needs fresh held-out
+  seeds.
+
+The protocol quotes 368 kB and 201 kB per robot for 1 s and 3 s gossip in development. Those
+came from the 116 of 120 development runs finished when it was written. The full sweep in
+[results/phase6/development_comparison.md](results/phase6/development_comparison.md) gives
+442 kB and 262 kB. The ORBİS figures are unchanged.
 
 ## Code map
 
@@ -264,6 +381,14 @@ The videos in [media/](media) are renders of simulations, not hardware:
 | `src/orbis_dca/search/cbba.py` | CBBA baseline |
 | `src/orbis_dca/search/run.py` | Command center, episode loop, policy registry, and matrix |
 | `src/orbis_dca/physics/mujoco_world.py` | MuJoCo backend for the assembly world |
+| `src/orbis_dca/station/kinematics.py` | Arm kinematics, exact inverse kinematics, swing planning, capsule geometry |
+| `src/orbis_dca/station/layout.py` | Corridor, disc grid, sites, tool racks, stowage |
+| `src/orbis_dca/station/world.py` | Station ground truth: primitives, latching, units, faults, contact accounting |
+| `src/orbis_dca/station/controller.py` | Onboard walking, reaching, swept-volume safety, make-way signal |
+| `src/orbis_dca/station/policy.py` | Station orchestration: facts, claims, messaging modes, central coordinator |
+| `src/orbis_dca/station/run.py` | Station missions, episode loop, policy registry, matrix |
+| `src/orbis_dca/station/export.py` | Trajectory export for the Blender replay |
+| `assets/station/` | Station part models (STL and Blender library), made by `scripts/station_assets.py` |
 | `src/orbis_dca/viz/` | MuJoCo and matplotlib video rendering |
 | `scripts/` | Held-out evaluations, analyses, Blender replay, and media |
 | `docs/` | Pre-registered evaluation protocols |
@@ -295,3 +420,20 @@ Search:
 - The mission and policies were tuned on seeds 0-3. The sector layout was changed before the
   held-out runs because 50-robot missions were infeasible in development.
 - UAVs run out of battery more often at 50 robots, in every policy.
+
+Station corridor:
+
+- The arms, discs, tools and units are concept designs; nothing has been built. Motion is
+  kinematic: there are no joint torques, magnet forces, dynamics or tool physics, and
+  operations take fixed times.
+- Units are assumed to have a ferromagnetic base so they can be parked on discs. Whether discs
+  also carry power or data is open; here they are mechanical only and all messages go by radio.
+- A failing robot is assumed to finish its current step and stop latched (setting down a unit
+  it carries). Runs where the stopped robot physically blocks the remaining work are counted as
+  failures and flagged.
+- Robots see arms, units and receptacle status lights within 3 m with no sensing error.
+- The swing check only covers arms within 3 m when a swing starts. Two arms swinging toward
+  each other from just beyond that can meet: 4 contacts in 300 held-out runs.
+- Only the inside of a corridor is modelled; work outside the station is not.
+- The mission, controller and policies were developed on seeds 0-3, and the baselines were
+  fixed and strengthened during development. All baselines are our own implementations.

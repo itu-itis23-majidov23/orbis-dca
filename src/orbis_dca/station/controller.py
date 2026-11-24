@@ -32,7 +32,6 @@ from .kinematics import (
 from .layout import UNIT_STANDOFF, Layout
 from .world import (
     OTHER,
-    UNIT_RADIUS,
     Arm,
     Primitive,
     StationWorld,
@@ -54,6 +53,7 @@ YIELD_AFTER_S = 10.0
 BEACON_AFTER_S = 5.0  # blocked this long by a still arm: ask it to make way
 NO_PATH_S = 20.0  # no path to any goal posture for this long: report the skill as failed
 MAKE_WAY_WAIT_S = 20.0  # how long to wait for an arm asked to make way
+YIELD_CLEAR_M = 1.8  # an arm making way latches on discs at least this far from the arm it clears
 SETTLED_AVOID_S = 8.0  # how long a step blocked by a still arm stays out of the plan
 
 
@@ -376,17 +376,23 @@ class Controller:
         return arm.index > other.index
 
     def _start_yield(self, arm: Arm, world: StationWorld, away_from: int | None = None) -> None:
+        """Step aside: walk to the nearest discs well clear of the other arm, in any direction
+        (along the corridor, or onto a wall or the overhead), so that it has room to work."""
         other = world.arms[self.blocker if away_from is None else away_from]
-        away = arm.center() - other.center()
-        away[1:] = 0.0  # step back along the corridor
-        if np.linalg.norm(away) < 1e-6:
-            away = np.array([1.0 if arm.center()[0] < self.layout.length / 2 else -1.0, 0.0, 0.0])
-        goal = arm.center() + 1.6 * away / np.linalg.norm(away)
-        goal[0] = float(np.clip(goal[0], 0.6, self.layout.length - 0.6))
-        near = np.flatnonzero(np.linalg.norm(self.layout.disc_pos - goal, axis=1) < 0.9)
-        if not len(near):
+        layout = self.layout
+        from_other = np.linalg.norm(layout.shoulders - other.center(), axis=1)
+        from_me = np.linalg.norm(layout.shoulders - arm.center(), axis=1)
+        # The leading foot goes a step further out, so that the trailing foot is clear as well.
+        clear = []
+        for reach in (YIELD_CLEAR_M + STEP_MAX, YIELD_CLEAR_M):
+            clear = [int(d) for d in np.flatnonzero((from_other >= reach) & (from_me <= SENSE_M + STEP_MAX))
+                     if self._usable(int(d), world, arm)]
+            if clear:
+                break
+        if not clear:
             return
-        self.detour = Skill("park", "a", point=goal, anchors=frozenset(int(d) for d in near))
+        goal = min(clear, key=lambda d: from_me[d])
+        self.detour = Skill("park", "a", point=layout.disc_pos[goal], anchors=frozenset(clear))
         self.detour_until = world.t + 40.0
         self.yields += 1
         self.stuck_since = None
@@ -397,6 +403,8 @@ class Controller:
 
     def _usable(self, disc: int, world: StationWorld, arm: Arm, sensed: bool = True) -> bool:
         if disc in self.bad_discs or self.avoid.get(disc, -1.0) > world.t:
+            return False
+        if disc in world.unit_blocked_discs():  # units are in plain view of the cameras
             return False
         if disc in (arm.latched["a"], arm.latched["b"]):
             return False
@@ -472,52 +480,48 @@ class Controller:
         layout = self.layout
         hi = np.array([layout.length, layout.width, layout.height])
         exclude = skill.unit if skill is not None and skill.op == "pick" else None
-        obstacles = self._unit_obstacles(arm, world, exclude, skill)
+        boxes = self._unit_boxes(arm, world, exclude, skill)
+        carrying = arm.holding[foot] is not None
 
         def clear(shoulders: np.ndarray, soles: np.ndarray) -> bool:
             if (shoulders < WALL_MARGIN).any() or (shoulders > hi - WALL_MARGIN).any():
                 return False
-            if (soles < -0.005).any() or (soles > hi + 0.005).any():
-                return False
-            if len(obstacles):
-                # The ends of a swing may touch a unit on purpose (picking, placing, leaving it).
-                ends = np.vstack((soles[0], soles[-1]))
-                pts = np.vstack((shoulders, soles))
-                away = np.linalg.norm(pts[:, None, :] - ends[None, :, :], axis=2).min(axis=1) > 0.3
-                if away.any():
-                    d = np.linalg.norm(pts[away][:, None, :] - obstacles[None, :, :], axis=2)
-                    if d.min() < UNIT_RADIUS + 0.1:
-                        return False
-            return True
+            return not ((soles < -0.005).any() or (soles > hi + 0.005).any())
 
         rejected = []
+        unit_blocked = []
 
         def accept(candidate) -> bool:
+            if not _clear_of_units(candidate, carrying, boxes):
+                unit_blocked.append(True)  # a unit sitting still: as fixed as the structure
+                return False
             ok = self._sweep_clear(arm, world, candidate, exclude)
             rejected.append(not ok)
             return ok
 
         swing = plan_swing(anchor, anchor_pose, start.p, start.R[:, 2], end, normal, clear, accept)
         if swing is None:
+            # Blocked only by still units or geometry: plan around it at once ("kinematic").
             self.last_failure = "conflict" if any(rejected) else "kinematic"
             return None
         self.last_failure = ""
         return swing
 
-    def _unit_obstacles(self, arm: Arm, world: StationWorld, exclude: int | None, skill: Skill | None) -> np.ndarray:
-        centers = []
+    def _unit_boxes(self, arm: Arm, world: StationWorld, exclude: int | None, skill: Skill | None) -> tuple:
+        """Capsules of sensed units standing on discs or in sites. Units others carry move with
+        their arms and are checked with them; a unit held by a failed arm counts as standing."""
+        poses = []
         me = arm.center()
         for unit in world.units:
-            if unit.index == exclude:
+            if unit.where == "held" and world.arms[unit.ref[0]].alive:
                 continue
             if unit.where == "held" and unit.ref[0] == arm.index:
                 continue
-            if skill is not None and skill.site is not None and unit.where == "site" and unit.ref[0] == skill.site:
-                continue
-            c = unit.pose.p + 0.09 * unit.pose.R[:, 2]
-            if np.linalg.norm(c - me) < SENSE_M:
-                centers.append(c)
-        return np.array(centers).reshape(-1, 3)
+            if np.linalg.norm(unit.pose.p - me) < SENSE_M:
+                poses.append(unit.pose)
+        if not poses:
+            return merge_capsules()
+        return unit_box_capsules(np.array([q.p for q in poses]), np.array([q.R for q in poses]))
 
     def _sweep_clear(self, arm: Arm, world: StationWorld, swing: Swing, target_unit: int | None = None) -> bool:
         """The whole swept volume (arm and anything it carries) keeps CLEARANCE_M from every
@@ -545,6 +549,36 @@ class Controller:
 def _fixed(other: Arm) -> bool:
     """An arm that will not move out of the way: failed, or clamping a unit in a site."""
     return not other.alive or (other.prim is not None and other.prim.kind == "hold")
+
+
+END_ZONE_M = 0.3  # near its two ends a swing may bring the foot onto a unit on purpose (pick, place)
+
+
+def _clear_of_units(swing: Swing, carrying: bool, boxes: tuple) -> bool:
+    """The swept arm keeps clear of units standing still.
+
+    Wrists and links never touch a unit, the target unit included. Away from the ends of the
+    swing the whole arm (and its load) keeps CLEARANCE_M; near the ends the feet may approach
+    a unit, since that is how a gripper picks it up or sets it down.
+    """
+    if not len(boxes[0]):
+        return True
+    soles = swing.soles
+    near_end = np.minimum(np.linalg.norm(soles - soles[0], axis=1), np.linalg.norm(soles - soles[-1], axis=1)) <= END_ZONE_M
+    starts, ends, radii = chain_capsules(swing.points)
+    k = len(soles)
+    starts, ends, radii = starts.reshape(k, 6, 3), ends.reshape(k, 6, 3), radii.reshape(k, 6)
+    body = (starts[:, 1:5].reshape(-1, 3), ends[:, 1:5].reshape(-1, 3), radii[:, 1:5].reshape(-1))
+    if capsule_gap(body, boxes, 0.0) < 0.0:
+        return False
+    far = np.flatnonzero(~near_end)
+    if not len(far):
+        return True
+    volume = (starts[far].reshape(-1, 3), ends[far].reshape(-1, 3), radii[far].reshape(-1))
+    if carrying:
+        rotations = swing.free_rotations[far]
+        volume = merge_capsules(volume, unit_box_capsules(soles[far] - UNIT_STANDOFF * rotations[:, :, 2], rotations))
+    return capsule_gap(volume, boxes, CLEARANCE_M) >= CLEARANCE_M
 
 
 def swing_volume(swing: Swing, carrying: bool, since_s: float = 0.0) -> tuple:

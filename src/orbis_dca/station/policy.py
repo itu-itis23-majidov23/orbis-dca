@@ -38,7 +38,7 @@ from .kinematics import STEP_MAX, reachable
 from .layout import Layout
 from .world import OP_S, OTHER, Arm, Primitive, StationWorld, work_point
 
-FACT_BYTES = {"site": 5, "held": 4, "unit": 8, "claim": 10, "peer": 24, "bad": 4, "slot": 4, "assign": 8}
+FACT_BYTES = {"site": 5, "held": 5, "unit": 8, "claim": 10, "peer": 24, "bad": 4, "slot": 4, "assign": 8}
 HEADER_BYTES = 16
 TASK_TOOL = {"inspect": "camera", "verify": "camera", "prep": "fastener", "fasten": "fastener",
              "carry": "gripper", "hold": "gripper", "relay": "gripper"}
@@ -54,6 +54,7 @@ GIVE_UP_S = 120.0  # after losing a task while stalled, leave it to others this 
 CATCH_UP_AFTER_S = 20.0  # a teammate not heard from this long gets the mission state again
 STALE_SITE_S = 60.0  # an idle robot goes to look at an open site it has no news of for this long
 MISSION_FACTS = ("site", "held", "unit", "bad", "slot")
+STATION_SILENT_S = 20.0  # central mode: unassigned and no word from the station this long, head home
 RELAY_AHEAD_M = 2.3  # a relaying gripper waits this far ahead of the unit, clear of the carrier's reach
 
 
@@ -192,6 +193,7 @@ class StationPolicy:
         self.tried_sides: dict = {}  # (op, site) -> work-point sides that proved unreachable
         self.last_heard: dict = {}  # sender -> last time a packet from it arrived
         self.site_seen: dict = {}  # site -> last time it was in camera range
+        self.dropped_assignment: tuple | None = None  # central mode: stamp of an assignment I gave up
         for s, tool in enumerate(self.layout.tool_slot_contents):
             self.facts.put(("slot", s), tool, (0.0, -1))
         for u, d in enumerate(self.layout.unit_discs):
@@ -248,8 +250,9 @@ class StationPolicy:
 
     def _receive(self, packet: dict, t: float) -> None:
         src = packet.get("src")
-        if self.config.messaging == "value" and src is not None:
-            # A teammate back in range after a while may have missed news: send the mission state again.
+        if self.config.messaging in ("value", "central") and src is not None:
+            # A teammate (or the station) back in range after a while may have missed news:
+            # send the mission state again.
             if t - self.last_heard.get(src, -1e9) > CATCH_UP_AFTER_S:
                 for key in self.facts.data:
                     if key[0] in MISSION_FACTS and key not in self.pending:
@@ -307,8 +310,8 @@ class StationPolicy:
                 if prim.kind == "op" and prim.op == "prep" and reason == "not needed":
                     self._put(("site", prim.site, "prepped"), True, t)
         # A hold starts when the unit goes into the receptacle.
-        if arm.prim is not None and arm.prim.kind == "hold" and not self.facts.get(("held", arm.prim.site)):
-            self._put(("held", arm.prim.site), True, t)
+        if arm.prim is not None and arm.prim.kind == "hold" and self.facts.get(("held", arm.prim.site)) != ("by", self.index):
+            self._put(("held", arm.prim.site), ("by", self.index), t)
 
     def _unit_of_place(self, arm: Arm, world: StationWorld, prim: Primitive) -> int | None:
         for unit in world.units:
@@ -340,8 +343,8 @@ class StationPolicy:
             for state in ("inspected", "installed", "verified"):
                 if getattr(truth, state) and not self.facts.get(("site", k, state)):
                     self._put(("site", k, state), True, t)
-            held = truth.held_by is not None
-            if bool(self.facts.get(("held", k))) != held:
+            held = ("by", truth.held_by[0]) if truth.held_by is not None else False  # who holds it is visible
+            if self.facts.get(("held", k)) != held:
                 self._put(("held", k), held, t)
         for s in range(len(self.layout.tool_slots)):
             if np.linalg.norm(self.layout.tool_slots[s].pos - me) < SENSE_M:
@@ -638,6 +641,8 @@ class StationPolicy:
         return None if best is None else best[1]
 
     def _drop(self, t: float) -> None:
+        if self.config.messaging == "central":
+            self.dropped_assignment = self.facts.stamp(("assign", self.index))
         if self.task is not None:
             self._release(self.task, t)
         self.task = None
@@ -902,15 +907,43 @@ class StationPolicy:
         assigned = self.facts.get(("assign", self.index))
         committed = any(arm.holding[f] is not None for f in "ab") or (
             arm.prim is not None and arm.prim.kind in ("op", "hold"))
-        if assigned is None:
-            return
+        stamp = self.facts.stamp(("assign", self.index))
+        heard = stamp[0] if stamp is not None else 0.0
         assigned = tuple(assigned) if assigned else None
+        if assigned is not None and (self._task_done(assigned) or stamp == self.dropped_assignment):
+            # My own sensing shows it is done, or I already dropped this very assignment:
+            # wait for a newer one rather than repeat it.
+            assigned = None
         if assigned != self.task and not committed:
             self.task = assigned
             self.queue = []
             self.ctrl.skill = None
             if assigned is not None:
                 self.task_log.append((round(t, 1), assigned))
+        if self.task is None and not committed and t - heard > STATION_SILENT_S:
+            # Out of touch with the coordinator: head back toward the station's radio.
+            skill = self.ctrl.skill
+            if skill is None or skill.op != "park" or skill.done or skill.failed:
+                home = self.layout.station_node
+                near = np.flatnonzero(np.abs(self.layout.disc_pos[:, 0] - (home[0] + 1.5)) < 0.5)
+                self.ctrl.skill = Skill("park", "a", point=np.array([home[0] + 1.5, *home[1:]]),
+                                        anchors=frozenset(int(d) for d in near))
+
+    def _task_done(self, task: tuple) -> bool:
+        """Whether my own facts show the task's goal is already reached."""
+        op, k = task
+        f = self.facts
+        if op == "inspect":
+            return self.site_inspected(k)
+        if op == "prep":
+            return bool(f.get(("site", k, "prepped"))) or f.get(("site", k, "prep")) is False
+        if op == "verify":
+            return bool(f.get(("site", k, "verified")))
+        if op == "carry":
+            loc = self.unit_location(k)
+            if loc is not None and loc[0] == "site":
+                return True
+        return bool(f.get(("site", k, "installed")))
 
     # ================================================================== messaging
     def _outgoing(self, t: float) -> list:
@@ -971,6 +1004,11 @@ class Coordinator:
         self.config = config
         self.proxy = [StationPolicy(shared, i, team, config) for i in range(team)]
         self.facts = Facts()
+        # The station knows its own stowage and tool racks at the start, as the robots do.
+        for s, tool in enumerate(shared.layout.tool_slot_contents):
+            self.facts.put(("slot", s), tool, (0.0, -1))
+        for u, d in enumerate(shared.layout.unit_discs):
+            self.facts.put(("unit", u), ("disc", d), (0.0, -1))
         self.last = -1e9
         self.bytes_sent = 0
         self.assigned: dict = {}
@@ -991,7 +1029,12 @@ class Coordinator:
         # Keep tasks that are in progress, then fill the rest greedily by weighted cost.
         for i in alive:
             current = self.assigned.get(i)
-            if current is not None and current in self.proxy[i].available_for_central(t, i):
+            if current is None:
+                continue
+            # A robot holding a unit in a site stays on that hold until the unit is fastened.
+            holding = (current[0] == "hold" and self.facts.get(("held", current[1])) == ("by", i)
+                       and not self.facts.get(("site", current[1], "installed")))
+            if holding or current in self.proxy[i].available_for_central(t, i):
                 assignment[i] = current
                 taken.add(current)
         free = [i for i in alive if i not in assignment]

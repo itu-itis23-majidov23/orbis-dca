@@ -17,6 +17,7 @@ from .kinematics import (
     FOOT_R,
     Pose,
     Swing,
+    _segment_core,
     capsule_gap,
     capsules,
     configure,
@@ -34,6 +35,7 @@ OP_TOOL = {"inspect": "camera", "verify": "camera", "prep": "fastener", "fasten"
 CAMERA_STANDOFF = 0.40
 FLANGE_OFFSET = 0.27  # fastener works on a side flange, clear of the holder's foot
 UNIT_RADIUS = 0.2  # bounding sphere used for clearance checks
+UNIT_FOOT_MARGIN = 0.02  # a foot may not latch closer than this to a unit standing still
 OTHER = {"a": "b", "b": "a"}
 
 
@@ -232,6 +234,23 @@ class StationWorld:
     def capsules_of(self, arm: Arm) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         bodies, sole_b = arm.kinematics()
         return capsules(bodies, sole_b)
+
+    def unit_blocked_discs(self) -> frozenset:
+        """Discs where a latched foot would touch a unit standing on a disc or in a site.
+
+        A foot there would end up inside the volume of whoever picks the unit up next, so
+        robots do not step on them. Cached until a unit moves."""
+        key = tuple((u.where, u.ref) for u in self.units)
+        if getattr(self, "_ubd_key", None) != key:
+            still = [u.pose for u in self.units if u.where != "held"]
+            blocked: set = set()
+            if still:
+                s, e, r = unit_box_capsules(np.array([q.p for q in still]), np.array([q.R for q in still]))
+                feet = self.layout.disc_pos + FOOT_R * self.layout.disc_normal
+                d = _segment_core(feet[:, None, :], feet[:, None, :], s[None, :, :], e[None, :, :]) - r[None, :] - FOOT_R
+                blocked = {int(i) for i in np.flatnonzero(d.min(axis=1) < UNIT_FOOT_MARGIN)}
+            self._ubd_key, self._ubd = key, frozenset(blocked)
+        return self._ubd
 
     def volume_of(self, arm: Arm, except_unit: int | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The arm's capsules plus any unit it carries."""
@@ -529,11 +548,15 @@ class StationWorld:
         # Links and wrists must stay inside the corridor; feet touch their discs by design.
         lo = np.array([0.0, 0.0, 0.0])
         hi = np.array([self.layout.length, self.layout.width, self.layout.height])
+        still = [u.pose for u in self.units if u.where != "held"]
+        boxes = unit_box_capsules(np.array([q.p for q in still]), np.array([q.R for q in still])) if still else None
         for arm, (s, e, r) in zip(self.arms, caps):
             pts = np.vstack((s[1:5], e[1:5]))
             rad = np.concatenate((r[1:5], r[1:5]))
             inside = np.minimum(pts - lo, hi - pts).min(axis=1) - rad
-            touching_wall = bool(inside.min() < -0.02)
+            # Wrists and links touching a stowed or installed unit count as structure contact too.
+            unit_gap = capsule_gap((s[1:5], e[1:5], r[1:5]), boxes, 0.1) if boxes is not None else np.inf
+            touching_wall = bool(min(inside.min(), unit_gap) < -0.02)
             if touching_wall and arm.index not in self._wall_touching:
                 self.structure_contacts += 1
                 self.structure_log.append((round(self.t, 1), arm.index, round(float(inside.min()), 3),

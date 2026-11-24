@@ -21,8 +21,10 @@ DT_S = 0.2
 MAX_TIME_S = 3600.0
 
 STATION_POLICIES = {
-    "orbis": StationConfig("value", relay=True),
-    "orbis_no_relay": StationConfig("value", relay=False),
+    # Relay hand-offs (idle grippers waiting ahead of a carried unit) slowed teams in every
+    # development condition (seeds 0-3), so ORBİS runs without them; `orbis_relay` keeps them.
+    "orbis": StationConfig("value", relay=False),
+    "orbis_relay": StationConfig("value", relay=True),
     "gossip_1s": StationConfig("periodic", period_s=1.0, relay=False),
     "gossip_3s": StationConfig("periodic", period_s=3.0, relay=False),
     "central": StationConfig("central", period_s=1.0, relay=False),

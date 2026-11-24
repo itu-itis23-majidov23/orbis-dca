@@ -6,3 +6,4 @@ __pycache__/
 .env.*
 *.mp4
 !media/*.mp4
+render_work/

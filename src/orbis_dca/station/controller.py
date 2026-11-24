@@ -17,14 +17,27 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .kinematics import STEP_MAX, capsules, forward, plan_swing, segment_distances
-from .layout import Layout
+from .kinematics import (
+    STEP_MAX,
+    Pose,
+    Swing,
+    capsule_gap,
+    capsules,
+    chain_capsules,
+    configure,
+    forward,
+    frame,
+    plan_swing,
+)
+from .layout import UNIT_STANDOFF, Layout
 from .world import (
     OTHER,
     UNIT_RADIUS,
     Arm,
     Primitive,
     StationWorld,
+    merge_capsules,
+    unit_box_capsules,
     work_point,
 )
 
@@ -38,6 +51,10 @@ DETOUR_AFTER_S = 6.0
 AVOID_S = 30.0
 WALL_MARGIN = 0.07
 YIELD_AFTER_S = 10.0
+BEACON_AFTER_S = 5.0  # blocked this long by a still arm: ask it to make way
+NO_PATH_S = 20.0  # no path to any goal posture for this long: report the skill as failed
+MAKE_WAY_WAIT_S = 20.0  # how long to wait for an arm asked to make way
+SETTLED_AVOID_S = 8.0  # how long a step blocked by a still arm stays out of the plan
 
 
 @dataclass
@@ -53,13 +70,14 @@ class Skill:
     anchors: frozenset = frozenset()
     keep_free: bool = False  # stay unlatched after the operation (e.g. holding a unit)
     tag: object = None  # the policy's task key
+    side: int = 0  # which of the equivalent work points (see world.work_point)
     done: bool = False
     failed: str = ""
 
 
 def make_skill(layout: Layout, op: str, foot: str, tag: object = None, site: int | None = None,
                unit_disc: int | None = None, unit: int | None = None, slot: int | None = None,
-               place_disc: int | None = None, keep_free: bool = False) -> Skill:
+               place_disc: int | None = None, keep_free: bool = False, side: int = 0) -> Skill:
     if op in ("deposit", "mount"):
         point, normal = work_point(layout, op, slot=slot)
     elif op == "pick" and unit_disc is not None:
@@ -67,9 +85,9 @@ def make_skill(layout: Layout, op: str, foot: str, tag: object = None, site: int
     elif op == "place":
         point, normal = work_point(layout, op, disc=place_disc)
     else:
-        point, normal = work_point(layout, op, site=site)
+        point, normal = work_point(layout, op, site=site, side=side)
     anchors = frozenset(int(d) for d in layout.anchors_for(point, normal))
-    return Skill(op, foot, site, unit, slot, place_disc, point, normal, anchors, keep_free, tag)
+    return Skill(op, foot, site, unit, slot, place_disc, point, normal, anchors, keep_free, tag, side=side)
 
 
 @dataclass
@@ -91,13 +109,19 @@ class Controller:
     detour: Skill | None = None
     detour_until: float = 0.0
     yields: int = 0
+    no_path_since: float | None = None
 
     # ------------------------------------------------------------------ main loop
     def act(self, arm: Arm, world: StationWorld) -> Primitive | None:
-        if arm.prim is not None or not arm.alive:
+        if not arm.alive:
             return None
+        if arm.beacon is not None and (self.blocked_since is None or world.t - self.blocked_since > 30.0):
+            arm.beacon = None  # no longer blocked (or long enough that it is stale)
+        if arm.prim is not None:
+            return None
+        self._answer_beacons(arm, world)
         if self.detour is not None:
-            if self.detour.done or world.t > self.detour_until:
+            if self.detour.done or self.detour.failed or world.t > self.detour_until:
                 self.detour = None
             else:
                 saved, self.skill = self.skill, self.detour
@@ -153,7 +177,17 @@ class Controller:
 
     def _reach_failed(self, arm: Arm, world: StationWorld, skill: Skill, f: str) -> Primitive | None:
         """The work point cannot be reached from here (or stays blocked): try another posture."""
-        stuck = self.blocked_since is not None and world.t - self.blocked_since > DETOUR_AFTER_S
+        # After asking the blocking arm to make way, give it time to do so.
+        patience = MAKE_WAY_WAIT_S if arm.beacon is not None and arm.beacon[0] == self.blocker else DETOUR_AFTER_S
+        stuck = self.blocked_since is not None and world.t - self.blocked_since > patience
+        if self.last_failure == "conflict" and self.blocker is not None and _fixed(world.arms[self.blocker]):
+            # An arm that will not move is in the way: drop every posture it blocks at once.
+            skill.anchors = self._clear_anchors(arm, world, skill) - {arm.latched[f]}
+            self.blocked_since = None
+            if not skill.anchors:
+                skill.failed = "unreachable"
+                return None
+            return None if arm.free_foot() is None else self._relatch(arm, world, arm.free_foot(), skill.point)
         if self.last_failure == "kinematic" or stuck:
             skill.anchors = skill.anchors - {arm.latched[f]}
             self.blocked_since = None
@@ -163,6 +197,25 @@ class Controller:
             if self.last_failure == "kinematic":
                 return None if arm.free_foot() is None else self._relatch(arm, world, arm.free_foot(), skill.point)
         return self._blocked(arm, world, None)
+
+    def _clear_anchors(self, arm: Arm, world: StationWorld, skill: Skill) -> frozenset:
+        """Anchors from which the final working posture keeps clear of arms that will not move."""
+        fixed = [world.volume_of(o) for o in world.arms if o.index != arm.index and _fixed(o)
+                 and np.linalg.norm(o.center() - skill.point) < SENSE_M]
+        if not fixed:
+            return skill.anchors
+        obstacle = merge_capsules(*fixed)
+        anchor_foot = OTHER[skill.foot]
+        keep = set()
+        for d in skill.anchors:
+            disc = self.layout.discs[d]
+            pose = Pose(frame(disc.normal, skill.point - disc.pos), disc.pos)
+            config = configure(anchor_foot, pose, skill.point, skill.normal)
+            if config is None:
+                continue
+            if capsule_gap(capsules(*forward(config[1], config[0])), obstacle, CLEARANCE_M) >= CLEARANCE_M:
+                keep.add(d)
+        return frozenset(keep)
 
     def _operate(self, arm: Arm, world: StationWorld, skill: Skill) -> Primitive:
         if skill.op == "hold":
@@ -198,10 +251,11 @@ class Controller:
 
     # ------------------------------------------------------------------ walking
     def _walk(self, arm: Arm, world: StationWorld, goals: frozenset, goal_foot: str, point: np.ndarray) -> Primitive | None:
-        for _ in range(6):
+        for _ in range(8):
             path = self.plan(arm, world, goals, goal_foot, point)
             if path is None:
-                return self._blocked(arm, world, None)
+                return self._no_path(arm, world, goals)
+            self.no_path_since = None
             anchor_foot, target = path
             swinging = OTHER[anchor_foot]
             disc = self.layout.discs[target]
@@ -210,11 +264,40 @@ class Controller:
                 self.blocked_since = None
                 self.pending = target
                 return Primitive("release", swinging)
-            if self.last_failure != "kinematic":
+            edge = (arm.latched[anchor_foot], target)
+            if self.last_failure == "kinematic":
+                # This step cannot be swung from the current posture: plan around it at once.
+                self.bad_edges[edge] = world.t + AVOID_S
+            elif self._blocker_settled(world):
+                # Blocked by an arm that is not moving (working, holding, waiting or failed):
+                # it will not clear soon, so look for a way around it now.
+                self.bad_edges[edge] = world.t + SETTLED_AVOID_S
+            else:
                 return self._blocked(arm, world, target)
-            # This step cannot be swung from the current posture: plan around it at once.
-            self.bad_edges[(arm.latched[anchor_foot], target)] = world.t + AVOID_S
         return self._blocked(arm, world, None)
+
+    def _no_path(self, arm: Arm, world: StationWorld, goals: frozenset) -> Primitive | None:
+        """No disc sequence reaches a goal posture. Ask a teammate standing on a goal disc to make
+        way; if there is still no path after NO_PATH_S, report the skill as failed."""
+        if self.no_path_since is None:
+            self.no_path_since = world.t
+        occupants = {int(world.disc_owner[d]) for d in goals if world.disc_owner[d] >= 0}
+        occupants.discard(arm.index)
+        for other in sorted(occupants):
+            if world.arms[other].alive and np.linalg.norm(world.arms[other].center() - arm.center()) < SENSE_M:
+                arm.beacon = (other, world.t)
+                break
+        if world.t - self.no_path_since > NO_PATH_S and self.skill is not None:
+            self.skill.failed = "no path"
+            self.no_path_since = None
+            return None
+        return self._blocked(arm, world, None)
+
+    def _blocker_settled(self, world: StationWorld) -> bool:
+        if self.blocker is None:
+            return False
+        other = world.arms[self.blocker]
+        return not other.alive or other.prim is None or other.prim.kind != "move"
 
     def _relatch(self, arm: Arm, world: StationWorld, free: str, toward: np.ndarray | None) -> Primitive | None:
         anchor = OTHER[free]
@@ -240,14 +323,32 @@ class Controller:
                 return Primitive("move", free, swing=swing)
         return self._blocked(arm, world, None)
 
+    def _answer_beacons(self, arm: Arm, world: StationWorld) -> None:
+        """Step aside for a sensed arm whose make-way light names me, if it has priority."""
+        if self.detour is not None or any(arm.holding[f] is not None for f in "ab"):
+            return
+        idle = self.skill is None or self.skill.op == "park" or self.skill.done or self.skill.failed
+        for other in world.arms:
+            if other.index == arm.index or not other.alive or other.beacon is None or other.beacon[0] != arm.index:
+                continue
+            if np.linalg.norm(other.center() - arm.center()) > SENSE_M:
+                continue
+            loaded = any(other.holding[f] is not None for f in "ab")
+            if loaded or idle or other.index < arm.index:
+                self._start_yield(arm, world, other.index)
+                return
+
     def _blocked(self, arm: Arm, world: StationWorld, target: int | None) -> Primitive:
         if self.blocked_since is None:
             self.blocked_since = world.t
             self.stuck_since = world.t if self.stuck_since is None else self.stuck_since
+        if self.blocker is not None and world.t - self.blocked_since > BEACON_AFTER_S and self._blocker_settled(world):
+            if arm.beacon is None or arm.beacon[0] != self.blocker:
+                arm.beacon = (self.blocker, world.t)
         if (self.stuck_since is not None and world.t - self.stuck_since > YIELD_AFTER_S
                 and self.detour is None and self._should_yield(arm, world)):
             self._start_yield(arm, world)
-        elif world.t - self.blocked_since > DETOUR_AFTER_S:
+        elif world.t - self.blocked_since > DETOUR_AFTER_S and not self._awaiting_make_way(arm, world):
             if target is not None:
                 self.avoid[target] = world.t + AVOID_S
             if self.pending is not None:
@@ -256,6 +357,10 @@ class Controller:
             self.blocked_since = world.t
         self.wait_s += 0.4
         return Primitive("wait", duration=0.4 + 0.1 * (self.index % 4))
+
+    def _awaiting_make_way(self, arm: Arm, world: StationWorld) -> bool:
+        return (arm.beacon is not None and arm.beacon[0] == self.blocker and self.blocked_since is not None
+                and world.t - self.blocked_since <= MAKE_WAY_WAIT_S)
 
     def _should_yield(self, arm: Arm, world: StationWorld) -> bool:
         """Deadlock rule, decided locally: the lower-priority arm steps aside.
@@ -270,8 +375,8 @@ class Controller:
             return True
         return arm.index > other.index
 
-    def _start_yield(self, arm: Arm, world: StationWorld) -> None:
-        other = world.arms[self.blocker]
+    def _start_yield(self, arm: Arm, world: StationWorld, away_from: int | None = None) -> None:
+        other = world.arms[self.blocker if away_from is None else away_from]
         away = arm.center() - other.center()
         away[1:] = 0.0  # step back along the corridor
         if np.linalg.norm(away) < 1e-6:
@@ -388,7 +493,7 @@ class Controller:
         rejected = []
 
         def accept(candidate) -> bool:
-            ok = self._sweep_clear(arm, world, candidate)
+            ok = self._sweep_clear(arm, world, candidate, exclude)
             rejected.append(not ok)
             return ok
 
@@ -414,46 +519,42 @@ class Controller:
                 centers.append(c)
         return np.array(centers).reshape(-1, 3)
 
-    def _sweep_clear(self, arm: Arm, world: StationWorld, swing) -> bool:
-        from .kinematics import configure
-
-        mine = []
-        for k in range(0, len(swing.soles), 2):
-            config = configure(swing.anchor, swing.anchor_pose, swing.soles[k], swing.normals[k])
-            if config is None:
-                return False
-            bodies, sole_b = forward(config[1], config[0])
-            mine.append(capsules(bodies, sole_b))
+    def _sweep_clear(self, arm: Arm, world: StationWorld, swing: Swing, target_unit: int | None = None) -> bool:
+        """The whole swept volume (arm and anything it carries) keeps CLEARANCE_M from every
+        sensed arm, including the rest of any swing that arm has already started. The unit
+        being picked (from a failed teammate's gripper) is the target, not an obstacle."""
+        free = OTHER[swing.anchor]
+        mine = swing_volume(swing, arm.holding[free] is not None)
         center = arm.center()
         for other in world.arms:
             if other.index == arm.index:
                 continue
             if np.linalg.norm(other.center() - center) > SENSE_M:
                 continue
-            theirs = [world.capsules_of(other)]
+            theirs = [world.volume_of(other, target_unit)]
             prim = other.prim
             if prim is not None and prim.kind == "move":
-                elapsed = world.t - other.prim_start
-                for k in range(0, len(prim.swing.soles), 2):
-                    if k / (len(prim.swing.soles) - 1) * prim.swing.duration_s < elapsed - 0.5:
-                        continue
-                    config = configure(prim.swing.anchor, prim.swing.anchor_pose, prim.swing.soles[k], prim.swing.normals[k])
-                    if config is not None:
-                        bodies, sole_b = forward(config[1], config[0])
-                        theirs.append(capsules(bodies, sole_b))
-            for s1, e1, r1 in mine:
-                for s2, e2, r2 in theirs:
-                    gap = segment_distances(s1, e1, s2, e2) - r1[:, None] - r2[None, :]
-                    if gap.min() < CLEARANCE_M:
-                        self.blocker = other.index
-                        return False
-            # A unit held by the other arm.
-            for foot in "ab":
-                if other.holding[foot] is not None:
-                    c = world.units[other.holding[foot]].pose.p
-                    for s1, e1, r1 in mine:
-                        d = segment_distances(s1, e1, c[None, :], c[None, :])[:, 0] - r1
-                        if d.min() < UNIT_RADIUS + CLEARANCE_M:
-                            self.blocker = other.index
-                            return False
+                carrying = other.holding[OTHER[prim.swing.anchor]] is not None
+                theirs.append(swing_volume(prim.swing, carrying, world.t - other.prim_start - 0.5))
+            if capsule_gap(mine, merge_capsules(*theirs), CLEARANCE_M) < CLEARANCE_M:
+                self.blocker = other.index
+                return False
         return True
+
+
+def _fixed(other: Arm) -> bool:
+    """An arm that will not move out of the way: failed, or clamping a unit in a site."""
+    return not other.alive or (other.prim is not None and other.prim.kind == "hold")
+
+
+def swing_volume(swing: Swing, carrying: bool, since_s: float = 0.0) -> tuple:
+    """Capsules swept by an arm (and the unit on its free foot) from `since_s` to the end."""
+    keep = np.flatnonzero(swing.sample_times() >= since_s)
+    if not len(keep) or keep[-1] != len(swing.soles) - 1:
+        keep = np.append(keep, len(swing.soles) - 1)
+    volume = chain_capsules(swing.points[keep])
+    if carrying:
+        rotations = swing.free_rotations[keep]
+        origins = swing.soles[keep] - UNIT_STANDOFF * rotations[:, :, 2]
+        volume = merge_capsules(volume, unit_box_capsules(origins, rotations))
+    return volume

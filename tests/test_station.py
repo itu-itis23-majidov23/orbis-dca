@@ -3,12 +3,19 @@ from collections import deque
 import numpy as np
 
 from orbis_dca.station.kinematics import (
+    SAMPLE_M,
     Pose,
+    capsule_gap,
+    capsules,
+    chain_capsules,
+    chain_points,
     configure,
     elbows,
     forward,
     frame,
+    plan_swing,
     reachable,
+    segment_distances,
     solve,
     solve_from_b,
     unit,
@@ -64,6 +71,52 @@ def test_batch_reachability_and_elbows_match_the_solver():
                     assert np.allclose(bodies[3].p, elbow[i], atol=1e-9)
 
 
+def test_batch_capsules_match_forward_kinematics():
+    rng = np.random.default_rng(2)
+    for _ in range(40):
+        anchor = _random_pose(rng)
+        soles = anchor.p + rng.normal(size=(25, 3)) * 0.7
+        normals = np.array([unit(anchor.R[:, 2] + rng.normal(size=3) * 0.7) for _ in range(25)])
+        for foot in "ab":
+            mask = reachable(foot, anchor, soles, normals)
+            if not mask.any():
+                continue
+            batch = chain_capsules(chain_points(foot, anchor, soles[mask], normals[mask]))
+            for k, (sole, normal) in enumerate(zip(soles[mask], normals[mask])):
+                base, q = configure(foot, anchor, sole, normal)
+                single = capsules(*forward(q, base))
+                for got, want in zip(batch, single):
+                    assert np.allclose(got[6 * k:6 * k + 6], want, atol=1e-9)
+
+
+def test_swings_are_sampled_densely_enough_to_check():
+    layout = build_corridor(4, 12.0, 0)
+    a, b = 40, int(layout.neighbors[40][0])
+    arm = place_arm(layout, "r0", 0, a, b, ("gripper", "camera"))
+    far = [int(n) for n in layout.neighbors[a] if np.linalg.norm(layout.disc_pos[int(n)] - layout.disc_pos[b]) > 0.8]
+    disc = layout.discs[far[0]]
+    swing = plan_swing("a", arm.soles["a"], arm.soles["b"].p, arm.soles["b"].R[:, 2], disc.pos, disc.normal)
+    assert swing is not None
+    steps = np.linalg.norm(np.diff(swing.soles + 0.16 * swing.normals, axis=0), axis=1)
+    assert steps.max() <= SAMPLE_M + 1e-9
+    assert np.allclose(swing.points[-1, -1], disc.pos)
+
+
+def test_capsule_gap_matches_brute_force():
+    rng = np.random.default_rng(3)
+    for _ in range(200):
+        a = (rng.normal(size=(7, 3)), rng.normal(size=(7, 3)), rng.uniform(0.02, 0.2, 7))
+        b = (rng.normal(size=(5, 3)) + rng.normal(size=3) * 2, rng.normal(size=(5, 3)), rng.uniform(0.02, 0.2, 5))
+        brute = float((segment_distances(a[0], a[1], b[0], b[1]) - a[2][:, None] - b[2][None, :]).min())
+        cutoff = 0.3
+        got = capsule_gap(a, b, cutoff)
+        if brute < cutoff:
+            assert np.isclose(got, brute)
+        else:
+            assert got >= cutoff - 1e-12 or np.isclose(got, brute)
+            assert got <= brute + 1e-12
+
+
 def test_every_disc_and_site_is_reachable_by_walking():
     layout = build_corridor(4, 12.0, 0)
     seen, queue = {0}, deque([0])
@@ -93,10 +146,36 @@ def test_an_arm_never_releases_its_last_latched_foot():
 
 
 def test_four_arms_finish_the_corridor_mission_without_contact():
-    result = run_station(4, "nominal", "orbis", 0)
+    result = run_station(4, "nominal", "orbis", 1)
     assert result.success
     assert result.robot_collisions == 0 and result.structure_contacts == 0
     assert result.min_clearance_m > 0.0
+    assert not result.blocked_by_failed_robot
+
+
+def test_a_failing_robot_stops_latched_and_never_mid_air():
+    checked = 0
+    for seed in range(40):
+        fault_time, robot = build_station_mission(4, seed).faults.robot_fault
+        if fault_time > 380.0:
+            continue
+        seen = {}
+
+        def watch(world, policies):
+            arm = world.arms[robot]
+            if not arm.alive and "state" not in seen:
+                clamped = any(s.held_by is not None and s.held_by[0] == robot for s in world.sites)
+                seen["state"] = (dict(arm.latched), dict(arm.holding), world.robot_fault_at, clamped)
+
+        run_station(4, "nominal", "orbis", seed, record=watch, max_time_s=fault_time + 120.0)
+        latched, holding, at, clamped = seen["state"]
+        assert fault_time - 0.2 <= at <= fault_time + 120.0  # it finishes the step it is on, then stops
+        assert all(v is None for v in holding.values())  # it set down anything it carried
+        assert clamped or all(v is not None for v in latched.values())  # both feet latched
+        checked += 1
+        if checked == 2:
+            break
+    assert checked == 2
 
 
 def test_station_runs_are_reproducible():

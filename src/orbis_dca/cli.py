@@ -15,6 +15,8 @@ from .scenario import NOISE_LEVELS, SCENARIOS, build_scenario
 from .search.mission import PROFILES as SEARCH_PROFILES
 from .search.run import SEARCH_POLICIES, run_search_matrix, write_search_results
 from .sim import RunResult, run_episode
+from .station.run import PROFILE_NAMES as STATION_PROFILES
+from .station.run import STATION_POLICIES, run_station_matrix, write_station_results
 
 
 def summarize(name: str, runs: list[RunResult]) -> dict[str, float | int | str | None]:
@@ -78,7 +80,43 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument("--workers", type=int, default=4)
     search.add_argument("--out", type=Path)
 
+    station = commands.add_parser("station", help="compare orchestration policies in the station corridor")
+    station.add_argument("--policies", nargs="+", choices=sorted(STATION_POLICIES), default=sorted(STATION_POLICIES))
+    station.add_argument("--teams", nargs="+", type=int, default=[4, 8])
+    station.add_argument("--profiles", nargs="+", choices=STATION_PROFILES, default=list(STATION_PROFILES))
+    station.add_argument("--seeds", type=int, default=4)
+    station.add_argument("--seed-start", type=int, default=0)
+    station.add_argument("--workers", type=int, default=4)
+    station.add_argument("--out", type=Path)
+
+    record = commands.add_parser("station-record", help="record one station run as a trajectory for Blender")
+    record.add_argument("--team", type=int, default=8)
+    record.add_argument("--profile", choices=STATION_PROFILES, default="constrained")
+    record.add_argument("--policy", choices=sorted(STATION_POLICIES), default="orbis")
+    record.add_argument("--seed", type=int, default=0)
+    record.add_argument("--fps", type=int, default=30)
+    record.add_argument("--speed", type=float, default=8.0)
+    record.add_argument("--out", type=Path, required=True)
+
     args = parser.parse_args(argv)
+    if args.command == "station":
+        seeds = list(range(args.seed_start, args.seed_start + args.seeds))
+        rows = run_station_matrix(args.policies, args.teams, args.profiles, seeds, args.workers)
+        columns = ("team", "profile", "policy", "seed", "success", "time_censored_s", "sites_verified",
+                   "kB_per_robot", "robot_collisions", "structure_contacts", "min_clearance_m")
+        print_table([{key: row[key] for key in columns} for row in rows])
+        if args.out:
+            write_station_results(rows, args.out)
+        return 0
+
+    if args.command == "station-record":
+        from .station.export import record_station
+
+        result = record_station(args.team, args.profile, args.policy, args.seed, args.out, args.fps, args.speed)
+        print(json.dumps({"success": result.success, "completion_time_s": result.completion_time_s,
+                          "robot_collisions": result.robot_collisions, "out": str(args.out)}))
+        return 0
+
     if args.command == "search":
         seeds = list(range(args.seed_start, args.seed_start + args.seeds))
         rows = run_search_matrix(args.policies, args.teams, args.profiles, seeds, args.workers)

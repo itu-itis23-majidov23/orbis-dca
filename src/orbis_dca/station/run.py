@@ -120,6 +120,7 @@ class StationResult:
     wait_s: float
     release_refused: int
     failed_latches: int
+    blocked_by_failed_robot: bool  # failed run whose remaining work the failed robot physically blocks
     trace_sha256: str
 
 
@@ -191,6 +192,7 @@ def run_station(
         wait_s=round(sum(p.ctrl.wait_s for p in policies), 1),
         release_refused=world.release_refused,
         failed_latches=world.failed_latches,
+        blocked_by_failed_robot=(not done) and world.blocked_by_failed_arm(),
         trace_sha256=digest.hexdigest(),
     )
 

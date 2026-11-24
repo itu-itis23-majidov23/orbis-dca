@@ -21,17 +21,20 @@ refreshed, so a robot that fails silently loses its tasks to others.
 Messaging modes:
     value     send facts when they change, most important first, and forward news once
     periodic  broadcast every fact on a fixed period
-    central   robots report to a station coordinator, which assigns tasks
+    central   robots report to a station coordinator, which assigns tasks; robots forward
+              news once, as in the value mode, so reports and assignments travel over the
+              same multi-hop network
 """
 
 from __future__ import annotations
 
+import heapq
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from .controller import SENSE_M, Controller, Skill, make_skill
-from .kinematics import STEP_MAX
+from .kinematics import STEP_MAX, reachable
 from .layout import Layout
 from .world import OP_S, OTHER, Arm, Primitive, StationWorld, work_point
 
@@ -44,6 +47,14 @@ PRIORITY = {"claim": 3, "site": 3, "held": 3, "assign": 3, "unit": 2, "bad": 2, 
 S_PER_M = 11.0  # walking time per metre, for cost estimates
 CARRY_S_PER_M = 28.0  # transport time per metre for one robot
 SWAP_S = 12.0
+PROGRESS_M = 0.3  # getting this much closer to the current goal counts as progress
+STALL_GRACE_S = 20.0  # time without progress before my claim starts to cost more
+STALL_COST_PER_S = 2.0
+GIVE_UP_S = 120.0  # after losing a task while stalled, leave it to others this long
+CATCH_UP_AFTER_S = 20.0  # a teammate not heard from this long gets the mission state again
+STALE_SITE_S = 60.0  # an idle robot goes to look at an open site it has no news of for this long
+MISSION_FACTS = ("site", "held", "unit", "bad", "slot")
+RELAY_AHEAD_M = 2.3  # a relaying gripper waits this far ahead of the unit, clear of the carrier's reach
 
 
 @dataclass(frozen=True)
@@ -90,14 +101,28 @@ class Facts:
 
 @dataclass
 class Shared:
-    """Precomputed geometry shared by all robots in a run."""
+    """Precomputed geometry shared by all robots in a run.
+
+    `site_dist[k][d]` is the walking distance over the disc network from disc d to the
+    nearest staging disc of site k. Units travel over the surfaces, so this, not the
+    straight-line distance, says whether a placement brings a unit closer to its site.
+    """
 
     layout: Layout
     staging: list[frozenset] = field(init=False)
+    site_dist: list[np.ndarray] = field(init=False)
+    stage_postures: dict = field(init=False)  # (site, staging disc) -> postures that can do both
+    place_points: np.ndarray = field(init=False)  # where the sole goes to set a unit on each disc
+    place_normals: np.ndarray = field(init=False)
 
     def __post_init__(self) -> None:
         layout = self.layout
         self.staging = []
+        self.site_dist = []
+        self.stage_postures = {}
+        places = [work_point(layout, "place", disc=d) for d in range(len(layout.discs))]
+        self.place_points = np.array([pt for pt, _ in places])
+        self.place_normals = np.array([n for _, n in places])
         for k in range(len(layout.sites)):
             hold_point, hold_n = work_point(layout, "hold", site=k)
             hold_anchors = set(int(a) for a in layout.anchors_for(hold_point, hold_n))
@@ -106,9 +131,34 @@ class Shared:
                 if np.linalg.norm(layout.disc_pos[d] - layout.sites[k].pos) > 2.2:
                     continue
                 point, normal = work_point(layout, "place", disc=d)
-                if hold_anchors & set(int(a) for a in layout.anchors_for(point, normal)):
+                shared = hold_anchors & set(int(a) for a in layout.anchors_for(point, normal))
+                if len(shared) >= 2:  # more than one posture to pick it up from and put it in
                     discs.add(d)
+                    self.stage_postures[(k, d)] = len(shared)
             self.staging.append(frozenset(discs))
+            self.site_dist.append(self._graph_distance(discs))
+
+    def _graph_distance(self, sources: set) -> np.ndarray:
+        layout = self.layout
+        dist = np.full(len(layout.discs), np.inf)
+        heap = [(0.0, int(d)) for d in sources]
+        for _, d in heap:
+            dist[d] = 0.0
+        heapq.heapify(heap)
+        while heap:
+            g, d = heapq.heappop(heap)
+            if g > dist[d]:
+                continue
+            for n in layout.neighbors[d]:
+                n = int(n)
+                cost = g + layout.step_distance(d, n)
+                if cost < dist[n]:
+                    dist[n] = cost
+                    heapq.heappush(heap, (cost, n))
+        return dist
+
+    def nearest_disc(self, point: np.ndarray) -> int:
+        return int(np.argmin(np.linalg.norm(self.layout.disc_pos - point, axis=1)))
 
 
 class StationPolicy:
@@ -132,7 +182,16 @@ class StationPolicy:
         self.retry_at = 0.0
         self.bytes_sent = 0
         self.task_log: list = []
-        self.unplaceable: set = set()
+        self.unplaceable: dict = {}  # (anchor disc, place disc) -> until when it is not tried again
+        self.unstageable: set = set()  # staging discs from which no one could pick the unit to hold it
+        self.progress_t = 0.0
+        self.best_gap = np.inf
+        self.goal_point: np.ndarray | None = None
+        self.gave_up: dict = {}  # task -> time until which I leave it to others
+        self.picked_from: dict = {}  # unit -> disc it was last picked from
+        self.tried_sides: dict = {}  # (op, site) -> work-point sides that proved unreachable
+        self.last_heard: dict = {}  # sender -> last time a packet from it arrived
+        self.site_seen: dict = {}  # site -> last time it was in camera range
         for s, tool in enumerate(self.layout.tool_slot_contents):
             self.facts.put(("slot", s), tool, (0.0, -1))
         for u, d in enumerate(self.layout.unit_discs):
@@ -154,8 +213,32 @@ class StationPolicy:
         else:
             self._follow_assignment(arm, world)
         self._advance_task(arm, world)
+        self._track_progress(arm, world, events)
         prim = self.ctrl.act(arm, world)
         return prim, self._outgoing(t)
+
+    def _track_progress(self, arm: Arm, world: StationWorld, events: list) -> None:
+        """Progress is finishing an operation or getting closer to the goal, not just moving."""
+        t = world.t
+        if self.task is None or any(e[0] == "done" and e[1].kind in ("op", "hold") for e in events):
+            self.progress_t, self.best_gap, self.goal_point = t, np.inf, None
+            return
+        skill = self.ctrl.skill
+        if skill is None or skill.point is None:
+            return
+        gap = float(np.linalg.norm(arm.center() - skill.point))
+        if self.goal_point is None or np.linalg.norm(skill.point - self.goal_point) > PROGRESS_M:
+            self.goal_point, self.best_gap = skill.point, gap  # new goal: new baseline
+        elif gap < self.best_gap - PROGRESS_M:
+            self.best_gap, self.progress_t = gap, t
+
+    def stalled_s(self, arm: Arm, t: float) -> float:
+        """Seconds past the grace period without progress on my task (0 while waiting is the job)."""
+        if self.task is None or self.task[0] == "relay" or any(arm.holding[f] is not None for f in "ab"):
+            return 0.0
+        if arm.prim is not None and arm.prim.kind in ("op", "hold"):
+            return 0.0
+        return max(0.0, t - self.progress_t - STALL_GRACE_S)
 
     # ================================================================== facts
     def _put(self, key: tuple, value, t: float, origin: int | None = None) -> None:
@@ -164,12 +247,20 @@ class StationPolicy:
             self.pending[key] = PRIORITY[key[0]]
 
     def _receive(self, packet: dict, t: float) -> None:
-        if self.config.messaging == "central" and packet.get("src") != "station":
-            return
+        src = packet.get("src")
+        if self.config.messaging == "value" and src is not None:
+            # A teammate back in range after a while may have missed news: send the mission state again.
+            if t - self.last_heard.get(src, -1e9) > CATCH_UP_AFTER_S:
+                for key in self.facts.data:
+                    if key[0] in MISSION_FACTS and key not in self.pending:
+                        self.pending[key] = 0.5
+            self.last_heard[src] = t
         for key, value, stamp in packet["facts"]:
             if self.facts.put(key, value, stamp):
-                if self.config.messaging == "value" and t - stamp[0] < 60.0:
-                    self.pending[key] = PRIORITY[key[0]] - 0.5  # forward news once
+                # Forward news once. In the central mode this relays assignments outward and
+                # reports inward, so the coordinator reaches robots beyond its own radio range.
+                if self.config.messaging in ("value", "central") and t - stamp[0] < 60.0:
+                    self.pending[key] = PRIORITY[key[0]] - 0.5
 
     def _events(self, arm: Arm, world: StationWorld, events: list) -> None:
         t = world.t
@@ -213,6 +304,8 @@ class StationPolicy:
                     self._put(("bad", prim.disc), True, t)
                 if prim.kind == "op" and reason == "done":
                     self._put(("site", prim.site, "inspected"), True, t)
+                if prim.kind == "op" and prim.op == "prep" and reason == "not needed":
+                    self._put(("site", prim.site, "prepped"), True, t)
         # A hold starts when the unit goes into the receptacle.
         if arm.prim is not None and arm.prim.kind == "hold" and not self.facts.get(("held", arm.prim.site)):
             self._put(("held", arm.prim.site), True, t)
@@ -241,9 +334,12 @@ class StationPolicy:
         for k, site in enumerate(self.layout.sites):
             if np.linalg.norm(site.pos - me) > SENSE_M:
                 continue
+            self.site_seen[k] = t
             truth = world.sites[k]
-            if truth.installed and not self.facts.get(("site", k, "installed")):
-                self._put(("site", k, "installed"), True, t)
+            # Each receptacle shows its state on a status light that cameras can read.
+            for state in ("inspected", "installed", "verified"):
+                if getattr(truth, state) and not self.facts.get(("site", k, state)):
+                    self._put(("site", k, state), True, t)
             held = truth.held_by is not None
             if bool(self.facts.get(("held", k))) != held:
                 self._put(("held", k), held, t)
@@ -288,8 +384,17 @@ class StationPolicy:
         stamp = self.facts.stamp(("peer", robot))
         return stamp is not None and t - stamp[0] <= self.config.claim_ttl_s
 
+    def site_inspected(self, k: int) -> bool:
+        """Inspected, or visibly past it: a unit is held in or fastened to the receptacle."""
+        f = self.facts
+        loc = self.unit_location(k)
+        return bool(f.get(("site", k, "inspected")) or f.get(("held", k)) or f.get(("site", k, "installed"))
+                    or (loc is not None and loc[0] == "site"))
+
     def site_ready(self, k: int) -> bool:
         f = self.facts
+        if f.get(("held", k)) or f.get(("site", k, "installed")):
+            return True
         if not f.get(("site", k, "inspected")):
             return False
         return bool(f.get(("site", k, "prepped"))) or f.get(("site", k, "prep")) is False
@@ -301,7 +406,7 @@ class StationPolicy:
         f = self.facts
         tasks = []
         for k in range(len(self.layout.sites)):
-            if not f.get(("site", k, "inspected")):
+            if not self.site_inspected(k):
                 tasks.append(("inspect", k))
             elif f.get(("site", k, "prep")) and not f.get(("site", k, "prepped")):
                 tasks.append(("prep", k))
@@ -313,7 +418,7 @@ class StationPolicy:
             loc = self.unit_location(k)
             if loc is None:
                 continue
-            staged = loc[0] == "disc" and loc[1] in self.shared.staging[k]
+            staged = loc[0] == "disc" and loc[1] in self.shared.staging[k] and loc[1] not in self.unstageable
             held_by_other = loc[0] == "held" and loc[1] != self.index and self.fresh(loc[1], t)
             if loc[0] == "site" or f.get(("held", k)):
                 tasks.append(("fasten", k))
@@ -413,19 +518,22 @@ class StationPolicy:
             holding_it = loc is not None and loc[0] == "held" and loc[1] == self.index
             if holding_it:
                 travel = 0.0
-            remaining = float(np.linalg.norm(point - self.layout.sites[k].pos))
+            remaining = float(self.shared.site_dist[k][self.shared.nearest_disc(point)])
+            if not np.isfinite(remaining):
+                return None
             return travel + remaining * CARRY_S_PER_M
         if op == "relay":
             return travel + 30.0
         return travel + OP_S.get(op, 10.0)
 
     def _effective_cost(self, task: tuple, arm: Arm, t: float) -> float | None:
-        """Own cost for a task I hold, raised while I am stuck so a teammate can take over."""
+        """Own cost for a task I hold, raised while I make no progress so a teammate can take over."""
         cost = self._cost(task, arm)
         if cost is None:
             return None
-        stuck = self.ctrl.stuck_since
-        return cost + (2.0 * (t - stuck) if stuck is not None else 0.0)
+        if task == self.task:
+            cost += STALL_COST_PER_S * self.stalled_s(arm, t)
+        return cost
 
     def _decide(self, arm: Arm, world: StationWorld) -> None:
         t = world.t
@@ -438,6 +546,8 @@ class StationPolicy:
                 rival = self._claimed_by_other(self.task, t)
                 mine = self._effective_cost(self.task, arm, t)
                 if rival is not None and mine is not None and rival < (mine, self.index):
+                    if self.stalled_s(arm, t) > 0.0:
+                        self.gave_up[self.task] = t + GIVE_UP_S
                     self._drop(t)
         if t < self.retry_at:
             return
@@ -450,6 +560,8 @@ class StationPolicy:
         self.last_decide = t
         best = None
         for task in self.available(t):
+            if self.gave_up.get(task, -1.0) > t and task != self.task:
+                continue
             cost = self._cost(task, arm)
             if cost is None:
                 continue
@@ -474,11 +586,19 @@ class StationPolicy:
         self._start(best[1], best[2], arm, world)
 
     def _idle(self, arm: Arm, world: StationWorld) -> None:
-        """With nothing to do, park where no teammate or open work is close."""
+        """With nothing to do, look in on an open site I have no recent news of; otherwise park
+        where no teammate or open work is close."""
         skill = self.ctrl.skill
         if skill is not None and skill.op == "park" and not skill.done and not skill.failed:
             return
         me = arm.center()
+        stale = self._stale_site(world.t, me)
+        if stale is not None:
+            site = self.layout.sites[stale]
+            near = np.flatnonzero(np.abs(np.linalg.norm(self.layout.disc_pos - site.pos, axis=1) - 1.6) < 0.4)
+            if len(near):
+                self.ctrl.skill = Skill("park", "a", point=site.pos, anchors=frozenset(int(d) for d in near))
+                return
         busy = [np.array(v[0]) for key, (v, _) in self.facts.data.items()
                 if key[0] == "peer" and key[1] != self.index and self.fresh(key[1], world.t)]
         busy += [self.layout.sites[k].pos for k in range(len(self.layout.sites))
@@ -501,6 +621,22 @@ class StationPolicy:
         near = np.flatnonzero(np.linalg.norm(layout.disc_pos - best[1], axis=1) < 0.6)
         self.ctrl.skill = Skill("park", "a", point=best[1], anchors=frozenset(int(d) for d in near))
 
+    def _stale_site(self, t: float, me: np.ndarray) -> int | None:
+        """Nearest unverified site, out of sensing range, with no news for STALE_SITE_S."""
+        best = None
+        for k, site in enumerate(self.layout.sites):
+            if self.facts.get(("site", k, "verified")):
+                continue
+            d = float(np.linalg.norm(site.pos - me))
+            if d < SENSE_M - 0.5:
+                continue
+            stamps = [self.facts.stamp(key) for key in (("site", k, "inspected"), ("site", k, "installed"),
+                                                         ("held", k), ("unit", k))]
+            newest = max([st[0] for st in stamps if st is not None] + [self.site_seen.get(k, 0.0)])
+            if t - newest > STALE_SITE_S and (best is None or d < best[0]):
+                best = (d, k)
+        return None if best is None else best[1]
+
     def _drop(self, t: float) -> None:
         if self.task is not None:
             self._release(self.task, t)
@@ -513,6 +649,7 @@ class StationPolicy:
         t = world.t
         self.task = task
         self.task_since = t
+        self.progress_t, self.best_gap, self.goal_point = t, np.inf, None
         self.queue = []
         self.ctrl.skill = None
         self._claim(task, cost, t)
@@ -524,6 +661,9 @@ class StationPolicy:
         if self.task is None:
             return
         skill = self.ctrl.skill
+        if (skill is not None and not skill.done and not skill.failed and skill.op == "fasten"
+                and self.task == ("fasten", skill.site) and skill.side != self._work_side(arm, world, "fasten", skill.site)):
+            skill = self.ctrl.skill = None  # the holder is now in view: use the flange away from its arm
         if skill is not None and not skill.done and not skill.failed:
             return
         if skill is not None and skill.failed:
@@ -532,10 +672,33 @@ class StationPolicy:
             if reason in ("nothing held", "site not ready for unit", "holder left"):
                 self.retry_at = t + 2.0
                 return
+            if reason == "no path":
+                if self.task[0] == "hold" and skill.op == "pick":
+                    loc = self.unit_location(self.task[1])
+                    if loc is not None and loc[0] == "disc":
+                        self.unstageable.add(loc[1])  # the unit has to be staged somewhere else
+                else:
+                    self.gave_up[self.task] = t + GIVE_UP_S
+                self._drop(t)
+                return
+            if reason == "cannot place":
+                self.retry_at = t + 1.0  # the disc was taken just before the unit went down
+                return
             if reason == "unreachable" and skill.op == "place" and skill.place_disc is not None:
-                self.unplaceable.add(skill.place_disc)
-            elif reason in ("done", "not needed", "not installed", "cannot pick", "unit held", "cannot place",
-                            "unreachable"):
+                anchor_disc = next(iter(skill.anchors), None) if skill.anchors else None
+                for a in (arm.latched["a"], arm.latched["b"], anchor_disc):
+                    if a is not None:
+                        self.unplaceable[(a, skill.place_disc)] = t + 60.0
+            elif reason == "unreachable" and skill.op in ("inspect", "verify", "fasten", "prep"):
+                # Try the other equivalent work points; if none can be reached, leave it a while.
+                tried = self.tried_sides.setdefault((skill.op, skill.site), set())
+                tried.add(skill.side)
+                if self._work_side(arm, world, skill.op, skill.site) in tried:
+                    tried.clear()
+                    self.gave_up[self.task] = t + GIVE_UP_S
+                    self._drop(t)
+                    return
+            elif reason in ("done", "not needed", "not installed", "cannot pick", "unit held", "unreachable"):
                 self._drop(t)
                 return
         if t < self.retry_at:
@@ -556,17 +719,47 @@ class StationPolicy:
                 self.ctrl.skill = make_skill(self.layout, "mount", swap_foot, self.task, slot=mount)
             return
         if skill is not None and skill.done and skill.op in ("verify", "inspect", "prep", "fasten"):
+            self.tried_sides.pop((skill.op, skill.site), None)
             self.task = None
             self.ctrl.skill = None
             self._release((op, k), t)
             return
         if op in ("inspect", "prep", "verify", "fasten"):
-            self.ctrl.skill = make_skill(self.layout, op, foot, self.task, site=k)
+            side = self._work_side(arm, world, op, k)
+            self.ctrl.skill = make_skill(self.layout, op, foot, self.task, site=k, side=side)
             return
         if op == "relay":
             self._relay(arm, world, k, foot)
             return
         self._transport(arm, world, op, k, foot or holding[0])
+
+    def _work_side(self, arm: Arm, world: StationWorld, op: str, k: int) -> int:
+        """Preferred work point for an operation at site k, skipping ones found unreachable."""
+        if op == "fasten":
+            first = self._fasten_side(arm, world, k)
+            options = (first, -first)
+        elif op in ("inspect", "verify"):
+            options = (0, 1, -1)
+        else:
+            options = (0,)
+        tried = self.tried_sides.get((op, k), set())
+        for side in options:
+            if side not in tried:
+                return side
+        return options[0]
+
+    def _fasten_side(self, arm: Arm, world: StationWorld, k: int) -> int:
+        """Fasten on the flange away from the holder's arm, if the holder is in view."""
+        site = self.layout.sites[k]
+        holder = world.sites[k].held_by
+        if holder is None or np.linalg.norm(site.pos - arm.center()) > SENSE_M:
+            return 1
+        other = world.arms[holder[0]]
+        anchor = other.latched["a"] if other.latched["a"] is not None else other.latched["b"]
+        if anchor is None:
+            return 1
+        axis = work_point(self.layout, "fasten", site=k, side=1)[0] - work_point(self.layout, "fasten", site=k, side=-1)[0]
+        return -1 if float(np.dot(self.layout.disc_pos[anchor] - site.pos, axis)) > 0 else 1
 
     def _transport(self, arm: Arm, world: StationWorld, op: str, k: int, foot: str) -> None:
         t = world.t
@@ -577,7 +770,7 @@ class StationPolicy:
             if loc is None or loc[0] == "site":
                 self._drop(t)
                 return
-            if op == "carry" and loc[0] == "disc" and loc[1] in self.shared.staging[k]:
+            if op == "carry" and loc[0] == "disc" and loc[1] in self.shared.staging[k] and loc[1] not in self.unstageable:
                 self.task = None
                 self._release(("carry", k), t)
                 return
@@ -591,6 +784,7 @@ class StationPolicy:
                                         anchors=frozenset(int(a) for a in np.flatnonzero(
                                             np.linalg.norm(layout.disc_pos - np.array(peer[0]), axis=1) < 1.0)))
                 return
+            self.picked_from[k] = self.shared.nearest_disc(unit.pose.p)
             point = unit.pose.p + (unit.pose.R[:, 2] * (0.18 + 0.08))
             normal = unit.pose.R[:, 2]
             skill = Skill("pick", foot, unit=k, point=point, normal=normal,
@@ -600,11 +794,11 @@ class StationPolicy:
                 both = skill.anchors & frozenset(int(a) for a in layout.anchors_for(hold_point, hold_n))
                 if both:
                     skill.anchors = both
-            elif self.config.relay:
-                # Prefer to pick from the side of the unit that faces the site.
-                site_x = layout.sites[k].pos[0]
-                ahead = frozenset(a for a in skill.anchors
-                                  if (layout.disc_pos[a][0] - point[0]) * np.sign(site_x - point[0]) > -0.3)
+            else:
+                # Pick from the side of the unit that is closer to the site, so the unit can go forward.
+                dist = self.shared.site_dist[k]
+                here = dist[self.shared.nearest_disc(unit.pose.p)]
+                ahead = frozenset(a for a in skill.anchors if dist[a] <= here + 0.3)
                 if ahead:
                     skill.anchors = ahead
             self.ctrl.skill = skill
@@ -622,20 +816,37 @@ class StationPolicy:
                 self._claim(self.task, 0.0, t)
             self.ctrl.skill = make_skill(layout, "hold", foot, self.task, site=k)
             return
-        target = self._placement(arm, world, k, anchor_disc)
+        target = self._placement(arm, world, k, anchor_disc, anchor)
         if target is None:
             self.retry_at = t + 2.0
             return
         self.ctrl.skill = make_skill(layout, "place", foot, self.task, place_disc=target)
         self.ctrl.skill.anchors = frozenset({anchor_disc})
 
-    def _placement(self, arm: Arm, world: StationWorld, k: int, anchor_disc: int) -> int | None:
-        """Free disc within reach that brings the unit closest to its site (or a staging disc)."""
-        layout = self.layout
-        site = layout.sites[k].pos
-        reach = layout.shoulders[anchor_disc]
-        current = world.units[k].pose.p
-        best = None
+    def _placement(self, arm: Arm, world: StationWorld, k: int, anchor_disc: int, anchor: str) -> int | None:
+        """Free disc within reach that brings the unit closest to its site (or a staging disc).
+
+        Closeness is walking distance over the surfaces. Only discs the arm can actually reach
+        from its latched foot are considered. If nothing within reach is closer, put the unit
+        down sideways so the carrier can walk round and pick it up from a better side; never
+        put it back where it was picked from.
+        """
+        layout, shared, t = self.layout, self.shared, world.t
+        dist = shared.site_dist[k]
+        points, normals = shared.place_points, shared.place_normals
+        start = self.picked_from.get(k, shared.nearest_disc(world.units[k].pose.p))
+        current = dist[start]
+        span = np.linalg.norm(points + 0.16 * normals - layout.shoulders[anchor_disc], axis=1)
+        ok = ((world.disc_owner == -1) & (span >= 0.36) & (span <= STEP_MAX - 0.02) & np.isfinite(dist)
+              & (normals @ layout.disc_normal[anchor_disc] >= -0.5))
+        for d in self.ctrl.bad_discs:
+            ok[d] = False
+        for (a, d), until in self.unplaceable.items():
+            if a == anchor_disc and until > t:
+                ok[d] = False
+        candidates = np.flatnonzero(ok)
+        if len(candidates):
+            candidates = candidates[reachable(anchor, arm.soles[anchor], points[candidates], normals[candidates])]
         teammates = []
         if self.config.relay:
             for key, (value, stamp) in self.facts.data.items():
@@ -643,29 +854,29 @@ class StationPolicy:
                     peer = self.facts.get(("peer", key[2]))
                     if peer is not None:
                         teammates.extend(d for d in peer[1] if d is not None)
-        for d in range(len(layout.discs)):
-            if world.disc_owner[d] != -1 or d in self.ctrl.bad_discs or d in self.unplaceable:
-                continue
-            point, normal = work_point(layout, "place", disc=d)
-            shoulder = point + 0.16 * normal
-            span = float(np.linalg.norm(shoulder - reach))
-            if not 0.36 <= span <= STEP_MAX - 0.02:
-                continue
-            if float(np.dot(normal, layout.disc_normal[anchor_disc])) < -0.5:
-                continue
-            gain = float(np.linalg.norm(current - site) - np.linalg.norm(layout.disc_pos[d] - site))
-            score = -np.linalg.norm(layout.disc_pos[d] - site)
-            if d in self.shared.staging[k]:
-                score += 5.0
+        best = None
+        fallback = None
+        for d in candidates:
+            d = int(d)
+            gain = float(current - dist[d])
+            staged = d in shared.staging[k] and d not in self.unstageable
+            score = -float(dist[d])
+            if staged:
+                score += 5.0 + 0.3 * min(shared.stage_postures[(k, d)], 6)
+            shoulder = points[d] + 0.16 * normals[d]
             if teammates and any(
                 0.36 <= np.linalg.norm(layout.shoulders[a] - shoulder) <= STEP_MAX - 0.02 for a in teammates
             ):
                 score += 1.0  # where a relaying teammate can take it
-            if gain < 0.2 and d not in self.shared.staging[k]:
+            if gain < 0.2 and not staged:
+                if d != start and gain > -0.6 and (fallback is None or gain > fallback[0]):
+                    fallback = (gain, d)
                 continue
             if best is None or score > best[0]:
                 best = (score, d)
-        return None if best is None else best[1]
+        if best is not None:
+            return best[1]
+        return None if fallback is None else fallback[1]
 
     def _relay(self, arm: Arm, world: StationWorld, k: int, foot: str) -> None:
         """Wait ahead of the unit, within reach of where the carrier will put it next."""
@@ -677,7 +888,7 @@ class StationPolicy:
         layout = self.layout
         site = layout.sites[k].pos
         direction = np.sign(site[0] - point[0]) or 1.0
-        target_x = point[0] + direction * min(1.9, abs(site[0] - point[0]))
+        target_x = point[0] + direction * min(RELAY_AHEAD_M, abs(site[0] - point[0]))
         near = np.flatnonzero(np.abs(layout.disc_pos[:, 0] - target_x) < 0.4)
         if not len(near):
             self._drop(world.t)
@@ -714,7 +925,7 @@ class StationPolicy:
             if t - self.last_period < self.config.period_s:
                 return []
             self.last_period = t
-            keys = [k for k in self.pending if k[0] != "assign"]
+            keys = sorted(self.pending, key=lambda k: -self.pending[k])
             keys.append(("peer", self.index))
             self.pending.clear()
             return self._packets(list(dict.fromkeys(keys)))

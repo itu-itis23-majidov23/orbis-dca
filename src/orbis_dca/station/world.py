@@ -17,11 +17,11 @@ from .kinematics import (
     FOOT_R,
     Pose,
     Swing,
+    capsule_gap,
     capsules,
     configure,
     forward,
     frame,
-    segment_distances,
 )
 from .layout import TOOL_STANDOFF, UNIT_SIZE, UNIT_STANDOFF, Layout
 
@@ -68,6 +68,9 @@ class Arm:
     events: list = field(default_factory=list)
     steps: int = 0
     swaps: int = 0
+    # Short-range "make way" light: (index of the arm in the way, since when), or None.
+    # Arms within sensing range see it; it does not use the radio.
+    beacon: tuple | None = None
 
     def anchor(self) -> str | None:
         latched = [f for f in "ab" if self.latched[f] is not None]
@@ -138,9 +141,44 @@ def held_unit_pose(sole: Pose) -> Pose:
     return Pose(sole.R, sole.p - UNIT_STANDOFF * sole.R[:, 2])
 
 
+UNIT_HALF_DEPTH = UNIT_SIZE[2] / 2
+UNIT_INSET = UNIT_SIZE[0] / 2 - UNIT_HALF_DEPTH
+
+
+def unit_box_capsules(origins: np.ndarray, rotations: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A unit box as four capsules around a square in its mid-plane (covers the box but its corners).
+
+    `origins` (m, 3) are unit poses (center of the face that rests on a surface), `rotations`
+    (m, 3, 3) their frames. Returns starts (4m, 3), ends (4m, 3), radii (4m,).
+    """
+    origins = np.asarray(origins, dtype=float).reshape(-1, 3)
+    rotations = np.asarray(rotations, dtype=float).reshape(-1, 3, 3)
+    center = origins + UNIT_HALF_DEPTH * rotations[:, :, 2]
+    x, y = UNIT_INSET * rotations[:, :, 0], UNIT_INSET * rotations[:, :, 1]
+    corners = np.stack((center + x + y, center - x + y, center - x - y, center + x - y), axis=1)
+    starts = corners.reshape(-1, 3)
+    ends = np.roll(corners, -1, axis=1).reshape(-1, 3)
+    return starts, ends, np.full(len(starts), UNIT_HALF_DEPTH)
+
+
+def merge_capsules(*sets) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    sets = [c for c in sets if c is not None and len(c[0])]
+    if not sets:
+        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros(0)
+    return tuple(np.concatenate([c[i] for c in sets]) for i in range(3))
+
+
+VIEW_OFFSET = 0.30  # a camera can also look at a site from this far to either side
+
+
 def work_point(layout: Layout, op: str, site: int | None = None, disc: int | None = None,
-               slot: int | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """Where the free sole goes for an operation, and the direction it faces."""
+               slot: int | None = None, side: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """Where the free sole goes for an operation, and the direction it faces.
+
+    `side` picks between equivalent work points along the corridor axis: a unit has a
+    fastening flange on each side (+1 or -1; 0 means +1), and a camera can look at a site
+    straight on (0) or from VIEW_OFFSET to either side.
+    """
     if slot is not None:
         s = layout.tool_slots[slot]
         return s.pos + TOOL_STANDOFF * s.normal, s.normal
@@ -148,11 +186,11 @@ def work_point(layout: Layout, op: str, site: int | None = None, disc: int | Non
         d = layout.discs[disc]
         return d.pos + UNIT_STANDOFF * d.normal, d.normal
     s = layout.sites[site]
+    axis = frame(s.normal, np.array([1.0, 0.0, 0.0]))[:, 0]
     if op in ("inspect", "verify"):
-        return s.pos + CAMERA_STANDOFF * s.normal, s.normal
+        return s.pos + CAMERA_STANDOFF * s.normal + side * VIEW_OFFSET * axis, s.normal
     if op == "fasten":
-        side = frame(s.normal, np.array([1.0, 0.0, 0.0]))[:, 0]
-        return s.pos + (TOOL_STANDOFF + 0.04) * s.normal + FLANGE_OFFSET * side, s.normal
+        return s.pos + (TOOL_STANDOFF + 0.04) * s.normal + (side or 1) * FLANGE_OFFSET * axis, s.normal
     if op in ("place", "hold"):
         return s.pos + UNIT_STANDOFF * s.normal, s.normal
     return s.pos + TOOL_STANDOFF * s.normal, s.normal  # prep
@@ -188,11 +226,21 @@ class StationWorld:
         self.release_refused = 0
         self.failed_latches = 0
         self.hold_wait_s = 0.0
+        self.robot_fault_at: float | None = None  # when the injected robot fault took effect
 
     # ------------------------------------------------------------------ geometry
     def capsules_of(self, arm: Arm) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         bodies, sole_b = arm.kinematics()
         return capsules(bodies, sole_b)
+
+    def volume_of(self, arm: Arm, except_unit: int | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The arm's capsules plus any unit it carries."""
+        held = [self.units[arm.holding[f]].pose for f in "ab"
+                if arm.holding[f] is not None and arm.holding[f] != except_unit]
+        if not held:
+            return self.capsules_of(arm)
+        boxes = unit_box_capsules(np.array([h.p for h in held]), np.array([h.R for h in held]))
+        return merge_capsules(self.capsules_of(arm), boxes)
 
     def sole_pose(self, arm: Arm, foot: str) -> Pose:
         bodies, sole_b = arm.kinematics()
@@ -413,25 +461,63 @@ class StationWorld:
                     else:
                         arm.events.append(("failed", arm.prim, "tool fault"))
                         arm.prim = None
-        if f.robot_fault and self.t <= f.robot_fault[0] < self.t + dt:
+        if f.robot_fault and self.robot_fault_at is None and self.t + dt > f.robot_fault[0]:
+            # The arm's low-level safety layer brings it to a safe stop before it goes silent: it
+            # finishes the step it is on (setting down a unit it carries) and stops with both feet
+            # latched. An arm holding a unit in a site stops there, still clamping it for the fastener.
             arm = self.arms[f.robot_fault[1]]
-            arm.alive = False
-            if arm.prim is not None and arm.prim.kind == "latch":
-                self.disc_owner[arm.prim.disc] = -1
-            arm.prim = None
+            both = arm.latched["a"] is not None and arm.latched["b"] is not None
+            clamped = arm.prim is not None and arm.prim.kind == "hold"
+            if (both and not any(arm.holding[g] is not None for g in "ab")) or clamped:
+                arm.alive = False
+                arm.beacon = None
+                self.robot_fault_at = self.t
+                arm.prim = None
+
+    # ------------------------------------------------------------------ outcome diagnosis
+    def blocked_by_failed_arm(self) -> bool:
+        """True if an unfinished site cannot be finished because the failed arm overlaps every
+        posture for its next operation. Geometry only; used to explain failed runs."""
+        dead = [a for a in self.arms if not a.alive]
+        if not dead:
+            return False
+        obstacle = merge_capsules(*[self.volume_of(a) for a in dead])
+        for k, site in enumerate(self.sites):
+            if site.verified:
+                continue
+            unit = self.units[k]
+            if site.installed:
+                targets = [work_point(self.layout, "verify", site=k, side=s) for s in (0, 1, -1)]
+            elif site.held_by is not None:
+                targets = [work_point(self.layout, "fasten", site=k, side=s) for s in (1, -1)]
+            elif unit.where == "disc":
+                n = unit.pose.R[:, 2]
+                targets = [(unit.pose.p + UNIT_STANDOFF * n, n)]
+            elif unit.where == "held":
+                continue
+            else:
+                targets = [work_point(self.layout, "hold", site=k)]
+            if not any(self._posture_clear(point, normal, obstacle) for point, normal in targets):
+                return True
+        return False
+
+    def _posture_clear(self, point: np.ndarray, normal: np.ndarray, obstacle: tuple) -> bool:
+        for d in self.layout.anchors_for(point, normal):
+            disc = self.layout.discs[int(d)]
+            for foot in "ab":
+                config = configure(foot, Pose(frame(disc.normal, point - disc.pos), disc.pos), point, normal)
+                if config is not None and capsule_gap(capsules(*forward(config[1], config[0])), obstacle, 0.0) >= 0.0:
+                    return True
+        return False
 
     # ------------------------------------------------------------------ safety accounting
     def _check_contacts(self, dt: float) -> None:
         caps = [self.capsules_of(arm) for arm in self.arms]
+        volumes = [self.volume_of(arm) for arm in self.arms]  # arms and the units they carry
         touching = set()
         for i in range(len(self.arms)):
             for j in range(i + 1, len(self.arms)):
-                si, ei, ri = caps[i]
-                sj, ej, rj = caps[j]
-                if np.linalg.norm(si[2] - sj[2]) > 4.0:
-                    continue
-                gap = segment_distances(si, ei, sj, ej) - ri[:, None] - rj[None, :]
-                clearance = float(gap.min())
+                clearance = capsule_gap(volumes[i], volumes[j], 0.5)
                 self.min_clearance = min(self.min_clearance, clearance)
                 if clearance < 0.0:
                     touching.add((i, j))

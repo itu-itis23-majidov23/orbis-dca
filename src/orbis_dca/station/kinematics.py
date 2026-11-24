@@ -30,6 +30,7 @@ SHOULDER_H = FOOT_H + WRIST_L above their soles along the normal.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 
@@ -294,11 +295,33 @@ class Swing:
             (1 - f) * self.normals[i] + f * self.normals[i + 1]
         )
 
+    @cached_property
+    def points(self) -> np.ndarray:
+        """(k, 7, 3) chain points of the whole arm at every sample (see `chain_points`)."""
+        return chain_points(self.anchor, self.anchor_pose, self.soles, self.normals)
+
+    @cached_property
+    def free_rotations(self) -> np.ndarray:
+        """(k, 3, 3) sole frames of the free foot at every sample (for what it carries)."""
+        out = np.empty((len(self.soles), 3, 3))
+        last = np.eye(3)
+        for k, (sole, normal) in enumerate(zip(self.soles, self.normals)):
+            config = configure(self.anchor, self.anchor_pose, sole, normal)
+            if config is not None:
+                bodies, sole_b = forward(config[1], config[0])
+                last = bodies[0].R if self.anchor == "b" else sole_b.R
+            out[k] = last
+        return out
+
+    def sample_times(self) -> np.ndarray:
+        return np.linspace(0.0, self.duration_s, len(self.soles))
+
 
 SWING_SPEED = 0.35  # m/s along the free shoulder's path
 SWING_LIFT = 0.18
 SWING_LIFT_HIGH = 0.40
-SWING_SAMPLES = 24
+SWING_SAMPLES = 24  # minimum samples per swing
+SAMPLE_M = 0.03  # maximum free-shoulder travel between samples, so checks see the whole path
 
 
 def plan_swing(
@@ -334,18 +357,26 @@ def plan_swing(
     turn = float(np.arctan2(np.sin(a1 - a0), np.cos(a1 - a0)))
     turns = [turn] if abs(turn) < 1e-3 else [turn, turn - np.sign(turn) * 2 * np.pi]
     options = [(sweep, lift) for lift in (SWING_LIFT, SWING_LIFT_HIGH) for sweep in turns]
-    for sweep, lift in options:
-        ts = np.linspace(0.0, 1.0, SWING_SAMPLES)
+    def path(sweep: float, lift: float, count: int) -> tuple[np.ndarray, np.ndarray]:
+        ts = np.linspace(0.0, 1.0, count)
         angle = a0 + sweep * ts
         radius = r0 + (r1 - r0) * ts
-        bump = np.sin(np.pi * ts)
-        height = h0 + (h1 - h0) * ts + lift * bump
+        height = h0 + (h1 - h0) * ts + lift * np.sin(np.pi * ts)
         shoulders = (
             s_a
             + np.outer(radius * np.cos(angle), e1)
             + np.outer(radius * np.sin(angle), e2)
             + np.outer(height, n_a)
         )
+        return shoulders, ts
+
+    for sweep, lift in options:
+        shoulders, ts = path(sweep, lift, SWING_SAMPLES)
+        # Samples are even in time, not distance: size the count by the longest coarse step.
+        widest = float(np.linalg.norm(np.diff(shoulders, axis=0), axis=1).max())
+        count = max(SWING_SAMPLES, int(np.ceil(1.02 * widest * (SWING_SAMPLES - 1) / SAMPLE_M)) + 1)
+        if count > SWING_SAMPLES:
+            shoulders, ts = path(sweep, lift, count)
         normals = slerp_many(start_normal, end_normal, ts)
         # Tilt the free foot slightly toward the latched foot at mid-swing so the sole clears.
         soles = shoulders - SHOULDER_H * normals
@@ -388,21 +419,90 @@ def quaternion(R: np.ndarray) -> np.ndarray:
 
 
 def capsules(bodies: list[Pose], sole_b: Pose) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Collision capsules: start points, end points, radii."""
-    foot_a, wrist_a, link1, link2, wrist_b1, wrist_b, foot_b = bodies
-    sole_a = foot_a.p
-    starts = np.array([sole_a, wrist_a.p, link1.p, link2.p, wrist_b1.p, foot_b.p])
-    ends = np.array([wrist_a.p, link1.p, link2.p, wrist_b1.p, foot_b.p, sole_b.p])
-    radii = np.array([FOOT_R, WRIST_R, LINK_R, LINK_R, WRIST_R, FOOT_R])
-    return starts, ends, radii
+    """Collision capsules of one configuration: start points, end points, radii (see `chain_capsules`)."""
+    foot_a, wrist_a, link1, link2, wrist_b1, _, foot_b = bodies
+    points = np.array([foot_a.p, wrist_a.p, link1.p, link2.p, wrist_b1.p, foot_b.p, sole_b.p])
+    return chain_capsules(points[None])
+
+
+CAPSULE_RADII = np.array([FOOT_R, WRIST_R, LINK_R, LINK_R, WRIST_R, FOOT_R])
+
+
+def chain_points(anchor: str, anchor_pose: Pose, soles: np.ndarray, normals: np.ndarray) -> np.ndarray:
+    """Arm chain points for many free-foot samples: (k, 7, 3).
+
+    Points are sole A, wrist A, shoulder A, elbow, shoulder B, foot B, sole B. Capsule i of
+    `capsules` runs from point i to point i + 1 with radius CAPSULE_RADII[i].
+    """
+    soles = np.atleast_2d(np.asarray(soles, dtype=float))
+    normals = np.atleast_2d(np.asarray(normals, dtype=float))
+    normals = normals / np.linalg.norm(normals, axis=1, keepdims=True)
+    fixed_p = np.broadcast_to(anchor_pose.p, soles.shape)
+    fixed_n = np.broadcast_to(anchor_pose.R[:, 2], soles.shape)
+    if anchor == "a":
+        sa, na, sb, nb = fixed_p, fixed_n, soles, normals
+    else:
+        sa, na, sb, nb = soles, normals, fixed_p, fixed_n
+    elbow = elbows(anchor, anchor_pose, soles, normals)
+    return np.stack(
+        (sa, sa + FOOT_H * na, sa + SHOULDER_H * na, elbow, sb + SHOULDER_H * nb, sb + FOOT_H * nb, sb), axis=1
+    )
+
+
+def chain_capsules(points: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Capsules for (k, 7, 3) chain points: starts (6k, 3), ends (6k, 3), radii (6k,).
+
+    Each foot is a sphere of radius FOOT_R resting on its sole, so it never reaches below
+    the sole face. Wrists and links are capsules between consecutive chain points.
+    """
+    points = points.reshape(-1, 7, 3)
+    n_a = (points[:, 2] - points[:, 0]) / SHOULDER_H
+    n_b = (points[:, 4] - points[:, 6]) / SHOULDER_H
+    foot_a = points[:, 0] + FOOT_R * n_a
+    foot_b = points[:, 6] + FOOT_R * n_b
+    starts = np.stack((foot_a, points[:, 1], points[:, 2], points[:, 3], points[:, 4], foot_b), axis=1)
+    ends = np.stack((foot_a, points[:, 2], points[:, 3], points[:, 4], points[:, 5], foot_b), axis=1)
+    return starts.reshape(-1, 3), ends.reshape(-1, 3), np.tile(CAPSULE_RADII, len(points))
+
+
+def capsule_gap(a: tuple, b: tuple, cutoff: float) -> float:
+    """Smallest surface gap between two capsule sets, exact wherever it is below `cutoff`.
+
+    Pairs whose bounding spheres are further apart than `cutoff` are skipped; if all pairs
+    are skipped the returned value is a lower bound that is at least `cutoff`.
+    """
+    s1, e1, r1 = a
+    s2, e2, r2 = b
+    if not len(s1) or not len(s2):
+        return np.inf
+    lo1 = np.minimum(s1, e1).min(axis=0) - r1.max()
+    hi1 = np.maximum(s1, e1).max(axis=0) + r1.max()
+    lo2 = np.minimum(s2, e2).min(axis=0) - r2.max()
+    hi2 = np.maximum(s2, e2).max(axis=0) + r2.max()
+    box_gap = float(np.max(np.maximum(lo2 - hi1, lo1 - hi2)))
+    if box_gap > cutoff:
+        return box_gap
+    m1, h1 = 0.5 * (s1 + e1), 0.5 * np.linalg.norm(e1 - s1, axis=1) + r1
+    m2, h2 = 0.5 * (s2 + e2), 0.5 * np.linalg.norm(e2 - s2, axis=1) + r2
+    bound = np.linalg.norm(m1[:, None, :] - m2[None, :, :], axis=2) - h1[:, None] - h2[None, :]
+    i, j = np.nonzero(bound < cutoff)
+    if not len(i):
+        return float(bound.min())
+    exact = _segment_core(s1[i], e1[i], s2[j], e2[j]) - r1[i] - r2[j]
+    return float(exact.min())
 
 
 def segment_distances(a0: np.ndarray, a1: np.ndarray, b0: np.ndarray, b1: np.ndarray) -> np.ndarray:
     """Pairwise minimum distances between segments a (n) and b (m): (n, m)."""
     a0, a1, b0, b1 = (np.asarray(x, dtype=float) for x in (a0, a1, b0, b1))
-    d1 = (a1 - a0)[:, None, :]
-    d2 = (b1 - b0)[None, :, :]
-    r = a0[:, None, :] - b0[None, :, :]
+    return _segment_core(a0[:, None, :], a1[:, None, :], b0[None, :, :], b1[None, :, :])
+
+
+def _segment_core(a0: np.ndarray, a1: np.ndarray, b0: np.ndarray, b1: np.ndarray) -> np.ndarray:
+    """Minimum distances between segments a and b, broadcasting over leading dimensions."""
+    d1 = a1 - a0
+    d2 = b1 - b0
+    r = a0 - b0
     a = (d1 * d1).sum(-1)
     e = (d2 * d2).sum(-1)
     f = (d2 * r).sum(-1)

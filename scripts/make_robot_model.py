@@ -59,6 +59,37 @@ def main() -> None:
             ["blender", "-b", "-P", str(ROOT / "scripts" / "blender_robot.py"), "--", str(poses), str(args.out)],
             check=True,
         )
+    if not args.no_render:
+        contact_sheet(args.out)
+
+
+SHEET = (
+    ("end_module_face", "Magnetic ring, gripper stowed in the open centre"),
+    ("end_module_gripper_out", "Gripper pushed out through the ring"),
+    ("section_stowed", "Half section: pole rings, coil, bore, actuator"),
+    ("section_out", "Half section, gripper out (60 mm stroke)"),
+    ("gripper_closeup", "Two-finger parallel gripper, palm camera"),
+    ("robot_reaching", "Whole arm: one foot latched, gripper reaching"),
+)
+
+
+def contact_sheet(out: Path) -> None:
+    """All previews on one labelled page: overview.jpg."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    tile_w, tile_h, label_h, cols = 700, 525, 44, 2
+    rows = (len(SHEET) + cols - 1) // cols
+    sheet = Image.new("RGB", (cols * tile_w, rows * (tile_h + label_h)), (24, 26, 30))
+    draw = ImageDraw.Draw(sheet)
+    try:
+        font = ImageFont.truetype("DejaVuSans.ttf", 22)
+    except OSError:
+        font = ImageFont.load_default()
+    for k, (name, label) in enumerate(SHEET):
+        x, y = (k % cols) * tile_w, (k // cols) * (tile_h + label_h)
+        sheet.paste(Image.open(out / f"{name}.jpg").resize((tile_w, tile_h)), (x, y))
+        draw.text((x + 16, y + tile_h + 10), label, fill=(225, 228, 235), font=font)
+    sheet.save(out / "overview.jpg", quality=90)
 
 
 if __name__ == "__main__":

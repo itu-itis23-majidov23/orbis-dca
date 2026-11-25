@@ -12,7 +12,9 @@ mechanical design.
 | `robot_standing.stl` | Whole arm, both feet latched on floor discs 0.5 m apart |
 | `robot_reaching.stl` | Whole arm, foot B lifted 0.3 m with its gripper out |
 | `orbis_robot.blend` | All four assemblies with materials, side by side |
-| `*.jpg` | Preview renders |
+| `overview.jpg` | All previews on one page |
+| `section_*.jpg` | Half-section views: pole rings, coil, open bore, actuator, gripper |
+| `*.jpg` | Other preview renders |
 
 STL files here are in millimetres. The single parts in `../stl/` are in metres, in the frames
 the simulator uses (each foot's magnetic face at z = 0).

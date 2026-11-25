@@ -6,7 +6,8 @@ Writes to out_dir:
   end_module_retracted.stl, end_module_extended.stl   foot + wrist + gripper (stowed / out)
   robot_standing.stl, robot_reaching.stl                the whole arm in two poses
   orbis_robot.blend                                     all four assemblies, with materials
-  *.jpg                                                 preview renders (unless disabled)
+  *.jpg                                                 preview renders, including half-section
+                                                        views of the foot (unless disabled)
 
 STL files from this script are in millimetres. The single parts in assets/station/stl are
 in metres, in the frames the simulator uses.
@@ -17,6 +18,7 @@ import math
 import sys
 from pathlib import Path
 
+import bmesh
 import bpy
 from mathutils import Matrix, Quaternion, Vector
 
@@ -95,6 +97,41 @@ for name, col in assemblies.items():
     size = (hi - lo) * 1000.0
     print(f"{name}: {path.stat().st_size / 1024:.0f} kB, size {size.x:.0f} x {size.y:.0f} x {size.z:.0f} mm")
 
+# ---------------------------------------------------------------- half-section views
+
+def cutaway(name, extension):
+    """Foot, wrist and gripper cut along the plane y = 0. Each cut face takes the material of
+    the shell it closes (steel poles, copper coil, white housing), so the section reads."""
+    col = new_collection(name)
+    pieces = (("foot", Matrix.Identity(4)), ("wrist", Matrix.Translation((0.0, 0.0, SA.FOOT_H))),
+              ("gripper", Matrix.Translation((0.0, 0.0, -SA.TOOL_STROKE * extension))))
+    for part, matrix in pieces:
+        mesh = PARTS[part].data.copy()
+        mesh.transform(matrix)
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        result = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-7,
+                                        plane_co=(0.0, 0.0, 0.0), plane_no=(0.0, 1.0, 0.0), clear_inner=True)
+        edges = [e for e in result["geom_cut"] if isinstance(e, bmesh.types.BMEdge) and e.is_valid and e.is_boundary]
+        faces = bmesh.ops.holes_fill(bm, edges=edges, sides=0)["faces"]
+        for f in faces:
+            neighbours = [g.material_index for e in f.edges for g in e.link_faces if g is not f]
+            if neighbours:
+                f.material_index = max(set(neighbours), key=neighbours.count)
+            f.smooth = False
+            if f.normal.y > 0:
+                f.normal_flip()
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new(f"{name}_{part}", mesh)
+        col.objects.link(obj)
+    return col
+
+
+views = dict(assemblies)
+views["section_retracted"] = cutaway("section_retracted", 0.0)
+views["section_extended"] = cutaway("section_extended", 1.0)
+
 # ---------------------------------------------------------------- staging for renders
 
 world = bpy.data.worlds.new("studio")
@@ -151,7 +188,7 @@ scene.render.image_settings.quality = 92
 
 
 def shoot(name, show, location, target, lens=55, floor_on=True):
-    for key, col in assemblies.items():
+    for key, col in views.items():
         col.hide_render = key != show
     stage.hide_render = not floor_on
     cam.location = location
@@ -167,10 +204,13 @@ if spec.get("render", True):
     shoot("end_module_gripper_out", "end_module_extended", (0.30, -0.36, -0.12), (0.0, 0.0, 0.0), 70, floor_on=False)
     shoot("robot_reaching", "robot_reaching", (1.55, -1.75, 0.95), (0.3, 0.0, 0.32), 50)
     shoot("robot_standing", "robot_standing", (1.45, -1.8, 0.85), (0.25, 0.0, 0.3), 50)
+    shoot("gripper_closeup", "end_module_extended", (0.13, -0.17, -0.11), (0.0, 0.0, -0.025), 85, floor_on=False)
+    shoot("section_stowed", "section_retracted", (0.16, -0.48, -0.06), (0.0, 0.0, 0.05), 60, floor_on=False)
+    shoot("section_out", "section_extended", (0.16, -0.50, -0.09), (0.0, 0.0, 0.03), 60, floor_on=False)
 
 # ---------------------------------------------------------------- Blender file for editing
 
-for k, (key, col) in enumerate(assemblies.items()):
+for k, (key, col) in enumerate(views.items()):
     col.hide_render = False
     for obj in col.objects:
         obj.matrix_world = Matrix.Translation((0.0, 1.0 * k, 0.0)) @ obj.matrix_world

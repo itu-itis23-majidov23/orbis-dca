@@ -1,0 +1,30 @@
+# ORBİS walking arm: assembled model
+
+Made by `scripts/make_robot_model.py` from the parts in `../station_parts.blend`
+(`scripts/station_assets.py`). The arm poses come from the simulator's kinematics, so this is
+the arm the simulation moves. It is a concept design for visualisation, not a validated
+mechanical design.
+
+| File | What it is |
+| --- | --- |
+| `end_module_retracted.stl` | Foot, wrist and gripper, gripper stowed in the bore |
+| `end_module_extended.stl` | The same with the gripper pushed 60 mm out through the face |
+| `robot_standing.stl` | Whole arm, both feet latched on floor discs 0.5 m apart |
+| `robot_reaching.stl` | Whole arm, foot B lifted 0.3 m with its gripper out |
+| `orbis_robot.blend` | All four assemblies with materials, side by side |
+| `*.jpg` | Preview renders |
+
+STL files here are in millimetres. The single parts in `../stl/` are in metres, in the frames
+the simulator uses (each foot's magnetic face at z = 0).
+
+The foot:
+
+- **Magnetic ring:** outer pole ring (r 78-90 mm), coil (r 66-78 mm) and inner pole ring
+  (r 58-66 mm). Flux closes through the steel disc under the ring, so the centre carries no
+  magnetic load.
+- **Open bore:** 111 mm across, through the face.
+- **Linear actuator:** a lead screw and two guide rods run from a carriage plate up through the
+  actuator deck into the wrist, where the motor and nut sit. Stroke 60 mm.
+- **Gripper:** two parallel fingers 24.5 mm long on one rail under the carriage, closing
+  symmetrically; 33 mm between the pads when open; palm camera between the fingers.
+- The fastener and camera heads mount to the same carriage.

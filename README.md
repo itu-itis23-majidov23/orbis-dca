@@ -43,6 +43,7 @@ uv sync --extra dev --extra viz
 MUJOCO_GL=egl uv run python scripts/run_phase5_physics.py --out results/phase5
 MUJOCO_GL=egl uv run python scripts/make_media.py
 blender -b -P scripts/station_assets.py -- assets/station   # rebuild the station part models
+uv run python scripts/make_robot_model.py                    # assembled arm: STL, .blend, previews
 uv run python scripts/make_station_video.py --team 8 --profile constrained --seed 0 \
   --speed 10 --out media/station_8_robots.mp4
 ```
@@ -133,8 +134,14 @@ Robots on a space station are not drones. ORBİS station robots are 1.5 m six-ax
 (foot, wrist, two 0.59 m links, wrist, foot) with a switchable electromagnetic foot at each
 end, in the spirit of a MagSafe puck. They walk end over end on ferromagnetic discs set into
 the deck, walls and overhead on a 0.5 m grid: one foot stays latched, the other swings to the
-next disc and latches, and an arm never releases its last latched foot. Each foot carries a
-swappable tool head (gripper, fastener or camera), and tools are swapped at racks.
+next disc and latches, and an arm never releases its last latched foot. Each foot is a ring
+electromagnet around an open centre: outer and inner steel pole rings with the coil between
+them, so the holding flux closes through the disc under the ring and the centre stays free.
+A tool carriage on a lead-screw actuator runs in that bore and pushes the tool head 60 mm out
+through the face. The heads are a two-finger parallel gripper, a fastener and a camera,
+swapped at racks.
+
+![ORBİS foot: ring electromagnet with the gripper stowed in the open centre](assets/station/robot/end_module_face.jpg)
 
 The mission outfits a 2 m x 2 m x 12 m corridor: 4 robots install 2 units, 8 robots install
 4. For each site a camera inspects the receptacle, a fastener prepares it if needed, grippers
@@ -470,6 +477,7 @@ fixes were developed on seeds 0-3 and checked against the four Phase 6 contact r
 | `src/orbis_dca/station/run.py` | Station missions, episode loop, policy registry, matrix |
 | `src/orbis_dca/station/export.py` | Trajectory export for the Blender replay |
 | `assets/station/` | Station part models (STL and Blender library), made by `scripts/station_assets.py` |
+| `assets/station/robot/` | The assembled arm and its foot module as STL (mm), a Blender file and previews, made by `scripts/make_robot_model.py` |
 | `src/orbis_dca/viz/` | MuJoCo and matplotlib video rendering |
 | `scripts/` | Held-out evaluations, analyses, Blender replay, and media |
 | `docs/` | Pre-registered evaluation protocols |

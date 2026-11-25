@@ -7,13 +7,15 @@ Writes <out_dir>/stl/<part>.stl (binary, meters) and <out_dir>/station_parts.ble
 holds the same parts with materials for rendering. Every part is modeled in the frame that
 src/orbis_dca/station/kinematics.py places it in:
 
-  foot     sole frame: magnetic face at z = 0, body up to z = FOOT_H (0.06)
+  foot     sole frame: magnetic face at z = 0, body up to z = FOOT_H (0.06); an annular
+           electromagnet (r 0.058-0.09) around an open bore (r BORE_R)
   wrist    yaw end at z = 0, pitch knuckle at z = WRIST_L (0.10), pitch axis along y
   link_a   proximal fork at z = 0, elbow actuator at z = LINK_L (0.59)       (link1)
   link_b   proximal fork at z = 0, distal fork at z = LINK_L                  (link2)
   camera, fastener, gripper
-           tools in the sole frame, retracted inside the tool bore (z from 0 to 0.055);
-           a renderer shifts them by -0.06 * extension along the sole z axis
+           tool heads on the actuator carriage, in the sole frame, retracted inside the bore
+           (head from z = 0 to 0.047; screw and rods run up to 0.13, inside the wrist); a
+           renderer shifts them by -TOOL_STROKE * extension along the sole z axis
   unit     equipment unit, origin at the back-plate center, z out of the back plate
   disc     surface disc, surface at z = 0, normal +z
   site     install receptacle, surface at z = 0
@@ -33,6 +35,8 @@ import bpy
 from mathutils import Matrix, Vector
 
 FOOT_H, WRIST_L, LINK_L = 0.06, 0.10, 0.59
+BORE_R = 0.0555  # open bore through the magnetic ring
+TOOL_STROKE = 0.06  # tool travel out of the face; scripts/blender_station.py uses the same
 ARGS = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 OUT = Path(ARGS[0]) if ARGS else Path(__file__).resolve().parent.parent / "assets" / "station"
 
@@ -233,23 +237,39 @@ Y_AXIS = rot("X", -math.pi / 2)  # maps local z onto +y
 
 
 def foot():
+    """Magnetic foot: an annular electromagnet around an open bore.
+
+    The electromagnet is a pot core seen end-on: an outer and an inner steel pole ring with
+    the coil between them. Flux closes through the steel disc under the ring, so the centre
+    carries no magnetic load and stays open. A tool carriage on a lead-screw linear actuator
+    runs in the bore and pushes the tool out through the face (stroke TOOL_STROKE)."""
     p = Part("foot")
-    # Magnetic pole face: dark steel annulus with a copper coil ring just proud of it.
-    p.revolve([(0.0386, 0.0), (0.0875, 0.0), (0.09, 0.0025), (0.09, 0.012), (0.0386, 0.012)], "orb_dark", 64)
-    p.ring(0.053, 0.063, -0.0004, 0.0016, "orb_copper", 64)
-    p.ring(0.041, 0.045, -0.0003, 0.0012, "orb_copper", 64)
+    # Pole rings and coil: the magnetic face is the annulus from r = 0.058 m to the rim.
+    p.revolve([(0.078, 0.0), (0.0875, 0.0), (0.09, 0.0025), (0.09, 0.016), (0.078, 0.016)], "orb_dark", 72)
+    p.revolve([(0.058, 0.0), (0.066, 0.0), (0.066, 0.016), (0.058, 0.016)], "orb_dark", 72)
+    p.ring(0.066, 0.078, 0.0015, 0.016, "orb_copper", 72)
+    for r in (0.0688, 0.0718, 0.0748):
+        p.ring(r, r + 0.0007, 0.0009, 0.0016, "orb_dark", 72)  # winding layers seen through the potting
     # Housing with an accent stripe and bolts.
-    p.revolve([(0.0386, 0.012), (0.0885, 0.012), (0.0885, 0.034), (0.085, 0.038), (0.0386, 0.038)], "orb_white", 64)
-    p.ring(0.0885, 0.0893, 0.019, 0.027, "orb_accent", 64)
-    p.bolts(8, 0.077, 0.038, "orb_steel", phase=math.pi / 8)
-    # Tool bore liner and back wall, then the J1 yaw drive.
-    p.ring(0.0365, 0.0388, 0.0002, 0.055, "orb_dark", 48)
-    p.revolve([(0.0, 0.055), (0.0388, 0.055), (0.0388, 0.038), (0.068, 0.038), (0.068, 0.054), (0.064, 0.06), (0.0, 0.06)], "orb_dark", 64)
+    p.revolve([(0.058, 0.016), (0.0885, 0.016), (0.0885, 0.05), (0.083, 0.058), (0.058, 0.058)], "orb_white", 72)
+    p.ring(0.0885, 0.0893, 0.026, 0.034, "orb_accent", 72)
+    p.bolts(8, 0.074, 0.058, "orb_steel", phase=math.pi / 8)
+    # Open bore: liner, the actuator deck with the screw bushing, and the top plate that
+    # carries the J1 yaw drive. The motor and nut sit in the yaw drive above the deck.
+    p.ring(BORE_R, 0.0585, 0.0, 0.05, "orb_dark", 64)
+    p.ring(0.011, 0.0585, 0.05, 0.058, "orb_dark", 64)
+    p.ring(0.011, 0.016, 0.046, 0.05, "orb_steel", 32)
+    for x in (-0.017, 0.017):
+        p.ring(0.0045, 0.0075, 0.047, 0.05, "orb_steel", 20, at(x, 0.0, 0.0))  # guide-rod bushings
+    for k in range(6):  # bore lights for the palm camera
+        a = 2 * math.pi * k / 6 + math.pi / 6
+        p.cylinder(0.0025, 0.0, 0.002, "orb_led", 12, at(0.047 * math.cos(a), 0.047 * math.sin(a), 0.048))
+    p.ring(0.011, 0.068, 0.058, 0.06, "orb_dark", 64)
     # Side connector with a status light.
-    p.box((0.083, -0.013, 0.015), (0.097, 0.013, 0.033), "orb_dark", bevel=0.002)
-    p.cylinder(0.004, 0.0, 0.004, "orb_led", 16, at(0.097, 0.0, 0.024) @ rot("Y", math.pi / 2))
-    p.cylinder(0.0035, 0.0, 0.005, "orb_steel", 12, at(0.097, -0.007, 0.024) @ rot("Y", math.pi / 2))
-    p.cylinder(0.0035, 0.0, 0.005, "orb_steel", 12, at(0.097, 0.007, 0.024) @ rot("Y", math.pi / 2))
+    p.box((0.083, -0.013, 0.021), (0.097, 0.013, 0.039), "orb_dark", bevel=0.002)
+    p.cylinder(0.004, 0.0, 0.004, "orb_led", 16, at(0.097, 0.0, 0.030) @ rot("Y", math.pi / 2))
+    p.cylinder(0.0035, 0.0, 0.005, "orb_steel", 12, at(0.097, -0.007, 0.030) @ rot("Y", math.pi / 2))
+    p.cylinder(0.0035, 0.0, 0.005, "orb_steel", 12, at(0.097, 0.007, 0.030) @ rot("Y", math.pi / 2))
     return p
 
 
@@ -328,9 +348,23 @@ def link_b():
     return p
 
 
+def carriage(p):
+    """Tool carriage on the foot's linear actuator. Retracted, its plate sits just under the
+    actuator deck and the lead screw and two guide rods run up through the deck into the
+    wrist; extended by TOOL_STROKE, the plate clears the magnetic face. Every tool head mounts
+    under this plate."""
+    p.revolve([(0.0, 0.038), (0.050, 0.038), (0.052, 0.040), (0.052, 0.045), (0.050, 0.047), (0.0, 0.047)], "orb_white", 64)
+    p.ring(0.0522, 0.0528, 0.0405, 0.0445, "orb_accent", 64)
+    p.cylinder(0.012, 0.047, 0.052, "orb_dark", 32)  # lead-screw nut
+    p.cylinder(0.007, 0.052, 0.13, "orb_steel", 24)  # lead screw
+    for x in (-0.017, 0.017):
+        p.cylinder(0.004, 0.047, 0.13, "orb_steel", 16, at(x, 0.0, 0.0))  # guide rods
+
+
 def camera():
     p = Part("camera")
-    p.revolve([(0.0, 0.006), (0.033, 0.006), (0.034, 0.012), (0.034, 0.052), (0.031, 0.055), (0.0, 0.055)], "orb_dark", 48)
+    carriage(p)
+    p.revolve([(0.0, 0.006), (0.033, 0.006), (0.034, 0.012), (0.034, 0.036), (0.031, 0.038), (0.0, 0.038)], "orb_dark", 48)
     p.ring(0.021, 0.033, 0.0, 0.0065, "orb_steel", 48)
     p.revolve([(0.0, 0.0012), (0.009, 0.0018), (0.016, 0.0042), (0.0205, 0.0075), (0.0, 0.0075)], "orb_glass", 48)
     for k in range(8):
@@ -341,8 +375,9 @@ def camera():
 
 def fastener():
     p = Part("fastener")
-    p.revolve([(0.0, 0.018), (0.032, 0.018), (0.033, 0.024), (0.033, 0.052), (0.03, 0.055), (0.0, 0.055)], "orb_dark", 48)
-    p.ring(0.0332, 0.0338, 0.03, 0.036, "orb_accent", 48)
+    carriage(p)
+    p.revolve([(0.0, 0.018), (0.032, 0.018), (0.033, 0.024), (0.033, 0.036), (0.03, 0.038), (0.0, 0.038)], "orb_dark", 48)
+    p.ring(0.0332, 0.0338, 0.026, 0.031, "orb_accent", 48)
     p.revolve([(0.0, 0.007), (0.017, 0.007), (0.031, 0.018), (0.0, 0.018)], "orb_steel", 48)
     p.cylinder(0.0135, 0.0004, 0.0075, "orb_steel", 6, chamfer=0.0008)
     p.cylinder(0.0075, -0.0002, 0.0006, "orb_text", 6)
@@ -350,13 +385,25 @@ def fastener():
 
 
 def gripper():
+    """Two-finger parallel gripper on the tool carriage, shown open (33 mm between the pads).
+    Both jaws ride one rail under the carriage and close symmetrically (a left- and right-hand
+    screw in the rail housing); a palm camera between them lines up the grasp."""
     p = Part("gripper")
-    p.revolve([(0.0, 0.034), (0.032, 0.034), (0.033, 0.04), (0.033, 0.052), (0.03, 0.055), (0.0, 0.055)], "orb_dark", 48)
-    p.ring(0.0332, 0.0338, 0.042, 0.047, "orb_accent", 48)
-    p.box((-0.012, -0.016, 0.028), (0.012, 0.016, 0.035), "orb_white", bevel=0.002)
+    carriage(p)
+    p.box((-0.041, -0.016, 0.032), (0.041, 0.016, 0.038), "orb_dark", bevel=0.0018)  # rail housing
+    p.box((-0.039, -0.0045, 0.0315), (0.039, 0.0045, 0.0322), "orb_steel")  # rail
+    p.cylinder(0.0085, 0.0305, 0.0322, "orb_dark", 24)
+    p.revolve([(0.0, 0.0298), (0.0055, 0.0302), (0.0068, 0.0315), (0.0, 0.0315)], "orb_glass", 24)
     for s in (-1, 1):
-        p.box((s * 0.008 if s > 0 else -0.017, -0.012, 0.003), (0.017 if s > 0 else -0.008, 0.012, 0.03), "orb_steel", bevel=0.0015)
-        p.box((0.006 if s > 0 else -0.0085, -0.011, 0.003), (0.0085 if s > 0 else -0.006, 0.011, 0.018), "orb_rubber", bevel=0.0008)
+        x0, x1 = sorted((s * 0.019, s * 0.034))
+        p.box((x0, -0.015, 0.0265), (x1, 0.015, 0.0322), "orb_steel", bevel=0.0015)  # jaw carriage
+        outline = [(0.0175, 0.003), (0.0235, 0.003), (0.027, 0.010), (0.027, 0.0275), (0.0175, 0.0275)]
+        if s < 0:
+            outline = [(-x, z) for x, z in outline][::-1]
+        p.prism(outline, -0.013, 0.013, "orb_white", bevel=0.0012)  # finger, 24.5 mm long
+        pad0, pad1 = sorted((s * 0.0165, s * 0.0178))
+        p.box((pad0, -0.0115, 0.0045), (pad1, 0.0115, 0.022), "orb_rubber", bevel=0.0004)  # grip pad
+        p.box((min(s * 0.027, s * 0.0275), -0.005, 0.016), (max(s * 0.027, s * 0.0275), 0.005, 0.022), "orb_accent")
     return p
 
 
@@ -414,10 +461,10 @@ def site():
 
 def tool_holder():
     p = Part("tool_holder")
-    p.box((-0.075, -0.075, 0.0), (0.075, 0.075, 0.006), "orb_dark", bevel=0.002)
-    p.revolve([(0.039, 0.006), (0.047, 0.006), (0.047, 0.067), (0.045, 0.07), (0.041, 0.07), (0.039, 0.067)], "orb_white", 48)
-    p.cylinder(0.039, 0.005, 0.01, "orb_dark", 48)
-    p.box((-0.06, -0.072, 0.0055), (0.06, -0.058, 0.0068), "orb_label")
+    p.box((-0.08, -0.08, 0.0), (0.08, 0.08, 0.006), "orb_dark", bevel=0.002)
+    p.revolve([(0.0545, 0.006), (0.0625, 0.006), (0.0625, 0.067), (0.0605, 0.07), (0.0565, 0.07), (0.0545, 0.067)], "orb_white", 56)
+    p.cylinder(0.0545, 0.005, 0.01, "orb_dark", 56)
+    p.box((-0.065, -0.077, 0.0055), (0.065, -0.064, 0.0068), "orb_label")
     return p
 
 

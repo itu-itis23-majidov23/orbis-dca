@@ -5,7 +5,7 @@ next action, coordination partners, and outgoing messages while the network degr
 are three mission families: orbital infrastructure assembly, a ground search-and-report
 mission with UGVs and UAVs, and outfitting a space station corridor with walking robotic arms.
 
-**Status:** simulation-based research prototype. Phases 1-6 are complete. Nothing has run on
+**Status:** simulation-based research prototype. Phases 1-6 and 6b are complete. Nothing has run on
 hardware, and no funding or program participation is implied.
 
 | Phase | Question | Outcome |
@@ -16,6 +16,7 @@ hardware, and no funding or program participation is implied.
 | 4 | Do safety margins keep robots apart under noisy sensing? | Up to medium noise. Criterion not met: 2 collisions at high noise |
 | 5 | Do results hold on rigid-body physics? Can we show it? | Times within 1-8%; five demo videos |
 | 6 | Can walking magnetic arms outfit a station corridor together over a degraded network? | No. Criterion not met: 2 contacts between arms in 60 ORBİS runs. It completed 59 of 60 and beat the coordinator on degraded networks |
+| 6b | With the cause of those contacts fixed, on new seeds? | Yes. No contacts in 300 runs; ORBİS completed 60 of 60, as fast as 1 s gossip with 5-9 times less data |
 
 ## Run it
 
@@ -58,6 +59,7 @@ files and write `comparison.md`.
 | 3 | `WORKERS=5 ./scripts/run_phase3.sh` | 1,000 | about 2 h 20 min |
 | 4 | `WORKERS=5 ./scripts/run_phase4.sh` | 420 | about 30 min |
 | 6 | `WORKERS=10 ./scripts/run_phase6.sh` | 300 | about 3 h 50 min |
+| 6b | `SEED_START=650 OUT=results/phase6b WORKERS=16 ./scripts/run_phase6.sh` | 300 | about 50 min |
 
 ```bash
 uv run python scripts/analyze_phase3.py results/phase3/heldout_small.json \
@@ -141,7 +143,8 @@ receptacle and holds it while a fastener fastens a side flange, and a camera ver
 Every mission injects bad discs, prep needs, one tool failure and one robot failure, unannounced.
 
 The simulator plans every swing with exact inverse kinematics and checks the whole swept
-volume (arm and carried unit) against arms and units sensed within 3 m before moving. Safety
+volume (arm and carried unit) against units within 3 m and every arm with any part within 3 m
+of its own body before moving (since Phase 6b; Phase 6 used the distance between arm centres). Safety
 does not depend on the radio. A robot blocked for a few seconds shows a short-range make-way signal.
 
 | Network | Range | Loss | Rate | Other |
@@ -282,7 +285,7 @@ The videos in [media/](media) are renders of simulations, not hardware:
 | `assembly_18_robots_blender.mp4` | The same mission and seed, exported from MuJoCo and rendered in Blender Eevee |
 | `search_10_robots_dead_zone.mp4` | Joint policy, 10 robots, one dead zone; 10 of 10 persons reported |
 | `search_50_robots_multi_zone.mp4` | Joint policy, 50 robots, three dead zones per sector; 49 of 50 reported |
-| `station_8_robots.mp4` | ORBİS, 8 walking arms on the constrained network, development seed 0; 4 units installed in 724 s with no contact. Blender Eevee, 10 times real speed |
+| `station_8_robots.mp4` | ORBİS, 8 walking arms on the constrained network, development seed 0; 4 units installed in 724 s with no contact. Recorded on the Phase 6 code, before the 6b fixes. Blender Eevee, 10 times real speed |
 
 ### Phase 6: station corridor
 
@@ -353,13 +356,91 @@ What the evaluation does not support:
   toward each other close about 2 m. The seed 600 contact happens at 84 s, before `orbis` and
   `orbis_relay` behave differently, so both runs have it. Development seeds 0-3 never
   produced it. Six runs of other policies came within the 8 cm margin without touching.
-- The cause has not been fixed. A fix would change the frozen code and needs fresh held-out
-  seeds.
+- Phase 6b below fixes the cause and re-tests on new seeds.
 
 The protocol quotes 368 kB and 201 kB per robot for 1 s and 3 s gossip in development. Those
 came from the 116 of 120 development runs finished when it was written. The full sweep in
 [results/phase6/development_comparison.md](results/phase6/development_comparison.md) gives
 442 kB and 262 kB. The ORBİS figures are unchanged.
+
+### Phase 6b: swing safety fix
+
+Phase 6b re-tests the station corridor after fixing the cause of the Phase 6 contacts. The
+protocol in [docs/phase6b_protocol.md](docs/phase6b_protocol.md) was committed before the
+runs. The evaluation covers frozen commit `9849c93` on held-out seeds 650-659, which no
+earlier version had run, with the same mission, policies, criteria and analysis as Phase 6:
+300 runs. Full tables are in [results/phase6b/comparison.md](results/phase6b/comparison.md).
+
+Five changes were made to the controller and task execution that every policy shares:
+
+1. **The fix for the contacts.** Before a swing, an arm checks every arm with any part within
+   3 m of its own body, instead of every arm whose centre is within 3 m. The rest of a swing
+   reaches at most 1.28 m beyond the arm's body (measured over 2,822 swings; the bound used is
+   1.4 m, and a test checks it). Since 2 x 1.4 m + 0.08 m < 3 m, two arms that cannot see each
+   other cannot meet.
+2. **Four faults already in the Phase 6 code**, found in development once the first change sent
+   robots along different paths:
+   - picking up a unit beside another arm's foot;
+   - a hanging foot trying only the six nearest discs;
+   - a carrying arm retrying a hold it could not reach;
+   - a swing passing a unit that another arm was picking up.
+
+   Two of these could bring arms to 2.4 cm apart, as in two Phase 6 held-out runs.
+
+**The criterion was met.** No run of any policy had a contact, and no two arms came closer
+than the 8 cm margin. ORBİS completed all 60 of its runs, and the degraded-network part held
+in all 4 conditions. The secondary criterion was met in all 6 conditions.
+
+Completed runs, out of 10 per condition:
+
+| Team | Network | `orbis` | `orbis_relay` | `gossip_1s` | `gossip_3s` | `central` |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 4 | `nominal` | 10 | 10 | 10 | 10 | 9 |
+| 4 | `constrained` | 10 | 10 | 10 | 10 | 9 |
+| 4 | `contested` | 10 | 10 | 10 | 10 | 6 |
+| 8 | `nominal` | 10 | 9 | 10 | 10 | 9 |
+| 8 | `constrained` | 10 | 10 | 10 | 9 | 9 |
+| 8 | `contested` | 10 | 9 | 10 | 10 | 8 |
+| | **All** | **60** | 58 | 60 | 59 | 50 |
+
+ORBİS against the coordinator and 1 s gossip, with ratios as in Phase 6:
+
+| Team | Network | ORBİS kB per robot | Time vs `central` | Time vs `gossip_1s` | Data vs `gossip_1s` |
+| ---: | --- | ---: | --- | --- | --- |
+| 4 | `nominal` | 22 | 0.77, unclear | 1.07, unclear | 0.14 |
+| 4 | `constrained` | 19 | 0.60, faster | 1.05, unclear | 0.12 |
+| 4 | `contested` | 15 | 0.31, faster | 1.01, unclear | 0.11 |
+| 8 | `nominal` | 50 | 0.80, unclear | 1.00, unclear | 0.11 |
+| 8 | `constrained` | 49 | 0.63, faster | 1.01, unclear | 0.14 |
+| 8 | `contested` | 41 | 0.51, faster | 0.86, unclear | 0.19 |
+
+What the evaluation supports:
+
+- **The corrected check kept every arm out of every other arm's margin** in 300 runs, against
+  4 contacts in 300 runs in Phase 6.
+- **ORBİS matched 1 s gossip's speed with 5-9 times less data.** No time ratio against 1 s
+  gossip was clearly different from 1 (0.86-1.07). It also sent 2.6-4.5 times less data than
+  3 s gossip.
+- **It was clearly faster than the central coordinator on every degraded network**, and level
+  with it on `nominal`. The coordinator completed 50 of 60 runs, and 6 of 10 with 4 robots on
+  `contested`.
+- **Relay hand-offs again did not help.** `orbis` was clearly faster than `orbis_relay` in 4
+  conditions and not clearly slower in any.
+
+What it does not support:
+
+- **ORBİS completing more runs than gossip.** With the shared faults fixed, 1 s and 3 s
+  gossip completed 60 and 59 of 60, against 52 and 53 in Phase 6. The seeds differ, but on
+  the same development seeds 1 s gossip went from 21 to 24 of 24 and 3 s gossip from 20 to 23
+  between the Phase 6 and 6b code, so part of the Phase 6 gap most likely came from faults
+  every policy shared. On this mission ORBİS's advantage over gossip is the data it sends,
+  not speed or completion.
+- **A guarantee.** The swing reach bound is measured over many swings, not proved for every
+  possible swing.
+
+Phase 6b exists because Phase 6 failed, and Phase 6's result stands as it was reported. The
+fixes were developed on seeds 0-3 and checked against the four Phase 6 contact runs; seeds
+650-659 were their first independent test.
 
 ## Code map
 
@@ -432,8 +513,9 @@ Station corridor:
   it carries). Runs where the stopped robot physically blocks the remaining work are counted as
   failures and flagged.
 - Robots see arms, units and receptacle status lights within 3 m with no sensing error.
-- The swing check only covers arms within 3 m when a swing starts. Two arms swinging toward
-  each other from just beyond that can meet: 4 contacts in 300 held-out runs.
+- Swing safety rests on a measured bound (the rest of a swing reaches at most 1.28 m beyond
+  the arm, bound 1.4 m), not a proof. Before the Phase 6b fix, the check missed arms just
+  beyond 3 m and had 4 contacts in 300 held-out runs.
 - Only the inside of a corridor is modelled; work outside the station is not.
 - The mission, controller and policies were developed on seeds 0-3, and the baselines were
   fixed and strengthened during development. All baselines are our own implementations.

@@ -5,9 +5,9 @@ The controller walks (end over end, one disc at a time), reaches with the workin
 and performs the operation. It plans on the disc graph with A*, replanning every step.
 
 Safety does not depend on the radio. Before every release and every swing the controller
-checks the swept volume against arms and units it senses within SENSE_M, including swings
-other arms have already started. If the swing is not clear it waits, and after a while it
-picks another disc.
+checks the swept volume against units it senses within SENSE_M and against every arm with
+any part within SENSE_M of its own body, including swings other arms have already started.
+If the swing is not clear it waits, and after a while it picks another disc.
 """
 
 from __future__ import annotations
@@ -42,6 +42,10 @@ from .world import (
 
 SENSE_M = 3.0
 CLEARANCE_M = 0.08
+# Upper bound on how far the rest of any swing (with a carried unit) reaches beyond the arm's
+# body at any moment of it; measured at 1.28 m and checked in tests/test_station.py.
+SWING_REACH_M = 1.4
+assert 2 * SWING_REACH_M + CLEARANCE_M < SENSE_M
 CROWD_M = 0.8
 CROWD_COST = 6.0
 STEP_COST = 2.0
@@ -160,6 +164,8 @@ class Controller:
                 return Primitive("release", w)
             sole = world.sole_pose(arm, w)
             if np.linalg.norm(sole.p - skill.point) < 0.01:
+                if skill.op == "pick" and not self._pick_clear(arm, world, skill.unit):
+                    return self._blocked(arm, world, None)
                 self.blocked_since = None
                 return self._operate(arm, world, skill)
             swing = self._swing(arm, world, w, skill.point, skill.normal, skill)
@@ -311,7 +317,12 @@ class Controller:
         else:
             goal = sole.p if toward is None else toward
             options.sort(key=lambda o: float(np.linalg.norm(self.layout.disc_pos[o] - goal)))
-        for target in options[:6]:
+        # Try the discs nearest the goal first. Past the first six, go on only while every failure
+        # was kinematic (out of reach from this posture), not an arm in the way that will move.
+        conflict = False
+        for i, target in enumerate(options):
+            if i >= 6 and conflict:
+                break
             disc = self.layout.discs[target]
             if np.linalg.norm(sole.p - disc.pos) < 0.01:
                 self.pending = target
@@ -321,6 +332,7 @@ class Controller:
                 self.pending = target
                 self.blocked_since = None
                 return Primitive("move", free, swing=swing)
+            conflict = conflict or self.last_failure == "conflict"
         return self._blocked(arm, world, None)
 
     def _answer_beacons(self, arm: Arm, world: StationWorld) -> None:
@@ -523,23 +535,56 @@ class Controller:
             return merge_capsules()
         return unit_box_capsules(np.array([q.p for q in poses]), np.array([q.R for q in poses]))
 
+    def _pick_clear(self, arm: Arm, world: StationWorld, k: int) -> bool:
+        """A unit becomes part of the arm's volume when picked up, so it must already keep
+        CLEARANCE_M from every sensed arm (a foot may rest next to a standing unit). Otherwise both
+        arms would start inside each other's margin, and no swing of either could pass the check."""
+        unit = world.units[k]
+        holder = unit.ref[0] if unit.where == "held" else None
+        box = unit_box_capsules(unit.pose.p[None], unit.pose.R[None])
+        here = world.volume_of(arm)
+        for other in world.arms:
+            if other.index in (arm.index, holder):
+                continue
+            if capsule_gap(here, world.volume_of(other), SENSE_M) > SENSE_M:
+                continue
+            theirs = [world.volume_of(other)]
+            prim = other.prim
+            if prim is not None and prim.kind == "move":
+                carrying = other.holding[OTHER[prim.swing.anchor]] is not None
+                theirs.append(swing_volume(prim.swing, carrying, world.t - other.prim_start - 0.5))
+            if capsule_gap(box, merge_capsules(*theirs), CLEARANCE_M) < CLEARANCE_M:
+                self.blocker = other.index
+                self.last_failure = "conflict"
+                return False
+        return True
+
     def _sweep_clear(self, arm: Arm, world: StationWorld, swing: Swing, target_unit: int | None = None) -> bool:
         """The whole swept volume (arm and anything it carries) keeps CLEARANCE_M from every
         sensed arm, including the rest of any swing that arm has already started. The unit
-        being picked (from a failed teammate's gripper) is the target, not an obstacle."""
+        being picked (from a failed teammate's gripper) is the target, not an obstacle.
+
+        An arm is sensed when any part of it is within SENSE_M of any part of this arm. The rest
+        of a swing never reaches more than SWING_REACH_M beyond the arm's body at that moment,
+        and 2 * SWING_REACH_M + CLEARANCE_M < SENSE_M, so two arms that cannot see each other
+        when either starts a swing cannot come within CLEARANCE_M during it."""
         free = OTHER[swing.anchor]
         mine = swing_volume(swing, arm.holding[free] is not None)
-        center = arm.center()
+        here = world.volume_of(arm)
         for other in world.arms:
             if other.index == arm.index:
                 continue
-            if np.linalg.norm(other.center() - center) > SENSE_M:
+            if capsule_gap(here, world.volume_of(other), SENSE_M) > SENSE_M:
                 continue
             theirs = [world.volume_of(other, target_unit)]
             prim = other.prim
             if prim is not None and prim.kind == "move":
                 carrying = other.holding[OTHER[prim.swing.anchor]] is not None
                 theirs.append(swing_volume(prim.swing, carrying, world.t - other.prim_start - 0.5))
+            elif prim is not None and prim.kind == "op" and prim.op == "pick" and prim.unit not in (None, target_unit):
+                # A unit being picked up is about to become part of that arm: keep the arm margin from it.
+                unit = world.units[prim.unit]
+                theirs.append(unit_box_capsules(unit.pose.p[None], unit.pose.R[None]))
             if capsule_gap(mine, merge_capsules(*theirs), CLEARANCE_M) < CLEARANCE_M:
                 self.blocker = other.index
                 return False

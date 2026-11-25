@@ -185,6 +185,7 @@ class StationPolicy:
         self.task_log: list = []
         self.unplaceable: dict = {}  # (anchor disc, place disc) -> until when it is not tried again
         self.unstageable: set = set()  # staging discs from which no one could pick the unit to hold it
+        self.no_hold_from: dict = {}  # anchor disc -> until when holding a unit in its site is not tried from it
         self.progress_t = 0.0
         self.best_gap = np.inf
         self.goal_point: np.ndarray | None = None
@@ -689,6 +690,12 @@ class StationPolicy:
             if reason == "cannot place":
                 self.retry_at = t + 1.0  # the disc was taken just before the unit went down
                 return
+            if reason == "cannot walk while holding":
+                # The unit cannot be put in the site from this posture, and an arm carrying a unit
+                # does not walk: set it down and pick it up again from another posture.
+                anchor_disc = arm.latched[OTHER[skill.foot]]
+                if anchor_disc is not None:
+                    self.no_hold_from[anchor_disc] = t + 60.0
             if reason == "unreachable" and skill.op == "place" and skill.place_disc is not None:
                 anchor_disc = next(iter(skill.anchors), None) if skill.anchors else None
                 for a in (arm.latched["a"], arm.latched["b"], anchor_disc):
@@ -796,7 +803,8 @@ class StationPolicy:
                           anchors=frozenset(int(a) for a in layout.anchors_for(point, normal)), tag=self.task)
             if op == "hold":
                 hold_point, hold_n = work_point(layout, "hold", site=k)
-                both = skill.anchors & frozenset(int(a) for a in layout.anchors_for(hold_point, hold_n))
+                both = skill.anchors & frozenset(int(a) for a in layout.anchors_for(hold_point, hold_n)
+                                                 if self.no_hold_from.get(int(a), -1.0) < t)
                 if both:
                     skill.anchors = both
             else:
@@ -814,7 +822,7 @@ class StationPolicy:
             return
         hold_point, hold_n = work_point(layout, "hold", site=k)
         if anchor_disc in set(int(a) for a in layout.anchors_for(hold_point, hold_n)) and self.site_ready(k) \
-                and not self.facts.get(("site", k, "installed")):
+                and not self.facts.get(("site", k, "installed")) and self.no_hold_from.get(anchor_disc, -1.0) < t:
             if self.task != ("hold", k):
                 self._release(self.task, t)
                 self.task = ("hold", k)

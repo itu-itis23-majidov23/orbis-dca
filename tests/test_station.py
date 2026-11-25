@@ -14,15 +14,17 @@ from orbis_dca.station.kinematics import (
     forward,
     frame,
     plan_swing,
+    _segment_core,
     reachable,
     segment_distances,
     solve,
     solve_from_b,
     unit,
 )
-from orbis_dca.station.layout import build_corridor
+from orbis_dca.station.controller import CLEARANCE_M, SENSE_M, SWING_REACH_M, swing_volume
+from orbis_dca.station.layout import UNIT_STANDOFF, build_corridor
 from orbis_dca.station.run import build_station_mission, run_station
-from orbis_dca.station.world import Faults, Primitive, StationWorld, place_arm
+from orbis_dca.station.world import Faults, Primitive, StationWorld, merge_capsules, place_arm, unit_box_capsules
 
 
 def _random_pose(rng: np.random.Generator) -> Pose:
@@ -183,3 +185,40 @@ def test_station_runs_are_reproducible():
     second = run_station(4, "constrained", "orbis", 1, max_time_s=150.0)
     assert first.trace_sha256 == second.trace_sha256
     assert first.bytes_tx == second.bytes_tx
+
+
+def _swing_reach(swing, carrying: bool) -> float:
+    """How far the rest of a swing reaches beyond the arm's body, from any sampled moment of it."""
+    times = swing.sample_times()
+    along = np.linspace(0.0, 1.0, 9)
+    worst = 0.0
+    for k in range(len(swing.soles)):
+        body = chain_capsules(swing.points[k:k + 1])
+        if carrying:
+            rotations = swing.free_rotations[k:k + 1]
+            body = merge_capsules(body, unit_box_capsules(swing.soles[k:k + 1] - UNIT_STANDOFF * rotations[:, :, 2], rotations))
+        starts, ends, radii = swing_volume(swing, carrying, times[k])
+        points = (starts[:, None, :] + along[None, :, None] * (ends - starts)[:, None, :]).reshape(-1, 3)
+        gap = _segment_core(points[:, None, :], points[:, None, :], body[0][None], body[1][None]) - body[2][None]
+        worst = max(worst, float((np.maximum(gap.min(axis=1), 0.0) + np.repeat(radii, len(along))).max()))
+    return worst
+
+
+def test_swings_stay_within_the_reach_the_sensing_range_allows():
+    # Arms more than SENSE_M apart are not checked against each other, which is safe only if
+    # neither swing can close the distance: 2 * SWING_REACH_M + CLEARANCE_M < SENSE_M.
+    assert 2 * SWING_REACH_M + CLEARANCE_M < SENSE_M
+    seen, reach, loaded = {}, [], []
+
+    def watch(world, policies):
+        for arm in world.arms:
+            prim = arm.prim
+            if prim is not None and prim.kind == "move" and seen.get(arm.index) is not prim:
+                seen[arm.index] = prim
+                carrying = arm.holding["b" if prim.swing.anchor == "a" else "a"] is not None
+                reach.append(_swing_reach(prim.swing, carrying))
+                loaded.append(carrying)
+
+    run_station(4, "nominal", "orbis", 1, record=watch, max_time_s=260.0)
+    assert len(reach) > 50 and any(loaded)
+    assert max(reach) < SWING_REACH_M

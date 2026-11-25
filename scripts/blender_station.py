@@ -436,7 +436,7 @@ for k, spec in enumerate(data["robots"]):
     tools = []
     for foot in range(2):
         per = {}
-        for tool in ("camera", "fastener", "gripper"):
+        for tool in ("camera", "fastener", "gripper", "gripper_half", "gripper_open"):
             obj = link_object(f"{spec['id']}_tool{foot}_{tool}", tool)
             obj.rotation_mode = "QUATERNION"
             per[tool] = obj
@@ -646,6 +646,8 @@ def apply(k, frame):
             sole = state["parts"][0 if foot == 0 else 5]
             q = Quaternion(sole[3:])
             shift = q @ Vector((0.0, 0.0, -0.06 * float(ext)))
+            if tool == "gripper":  # fingers stay folded while the carriage moves out, then swing open
+                tool = "gripper" if ext < 0.55 else "gripper_half" if ext < 0.8 else "gripper_open"
             for name, obj in tools[foot].items():
                 obj.hide_render = name != tool
                 if name == tool:

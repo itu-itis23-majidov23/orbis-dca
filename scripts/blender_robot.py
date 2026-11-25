@@ -58,11 +58,18 @@ def new_collection(name):
     return col
 
 
-def end_module(name, extension):
-    col = new_collection(name)
-    place(col, "foot", Matrix.Identity(4), f"{name}_foot")
-    place(col, "wrist", Matrix.Translation((0.0, 0.0, SA.FOOT_H)), f"{name}_wrist")
-    place(col, "gripper", Matrix.Translation((0.0, 0.0, -SA.TOOL_STROKE * extension)), f"{name}_gripper")
+def gripper_stage(extension):
+    """Fingers stay folded while the carriage moves out, then swing open (as in the video)."""
+    return "gripper" if extension < 0.55 else "gripper_half" if extension < 0.8 else "gripper_open"
+
+
+def end_module(name, extension, offset=(0.0, 0.0, 0.0), col=None):
+    col = col or new_collection(name)
+    shift = Matrix.Translation(offset)
+    place(col, "foot", shift, f"{name}_foot")
+    place(col, "wrist", shift @ Matrix.Translation((0.0, 0.0, SA.FOOT_H)), f"{name}_wrist")
+    place(col, gripper_stage(extension), shift @ Matrix.Translation((0.0, 0.0, -SA.TOOL_STROKE * extension)),
+          f"{name}_gripper")
     return col
 
 
@@ -72,7 +79,8 @@ def arm(name, poses, extensions):
         place(col, part, pose_matrix(pose), f"{name}_{j}_{part}")
     for foot, ext in enumerate(extensions):
         sole = pose_matrix(poses[0 if foot == 0 else 5])
-        place(col, "gripper", sole @ Matrix.Translation((0.0, 0.0, -SA.TOOL_STROKE * ext)), f"{name}_gripper_{'ab'[foot]}")
+        place(col, gripper_stage(ext), sole @ Matrix.Translation((0.0, 0.0, -SA.TOOL_STROKE * ext)),
+              f"{name}_gripper_{'ab'[foot]}")
     return col
 
 
@@ -104,7 +112,7 @@ def cutaway(name, extension):
     the shell it closes (steel poles, copper coil, white housing), so the section reads."""
     col = new_collection(name)
     pieces = (("foot", Matrix.Identity(4)), ("wrist", Matrix.Translation((0.0, 0.0, SA.FOOT_H))),
-              ("gripper", Matrix.Translation((0.0, 0.0, -SA.TOOL_STROKE * extension))))
+              (gripper_stage(extension), Matrix.Translation((0.0, 0.0, -SA.TOOL_STROKE * extension))))
     for part, matrix in pieces:
         mesh = PARTS[part].data.copy()
         mesh.transform(matrix)
@@ -131,6 +139,10 @@ def cutaway(name, extension):
 views = dict(assemblies)
 views["section_retracted"] = cutaway("section_retracted", 0.0)
 views["section_extended"] = cutaway("section_extended", 1.0)
+sequence = new_collection("unfold_sequence")
+for k, ext in enumerate((0.0, 0.6, 1.0)):
+    end_module(f"sequence_{k}", ext, (0.26 * k, 0.0, 0.0), sequence)
+views["unfold_sequence"] = sequence
 
 # ---------------------------------------------------------------- staging for renders
 
@@ -201,12 +213,13 @@ def shoot(name, show, location, target, lens=55, floor_on=True):
 
 if spec.get("render", True):
     shoot("end_module_face", "end_module_retracted", (0.22, -0.30, -0.26), (0.0, 0.0, 0.02), 70, floor_on=False)
-    shoot("end_module_gripper_out", "end_module_extended", (0.30, -0.36, -0.12), (0.0, 0.0, 0.0), 70, floor_on=False)
+    shoot("end_module_gripper_out", "end_module_extended", (0.32, -0.40, -0.16), (0.0, 0.0, -0.01), 70, floor_on=False)
     shoot("robot_reaching", "robot_reaching", (1.55, -1.75, 0.95), (0.3, 0.0, 0.32), 50)
     shoot("robot_standing", "robot_standing", (1.45, -1.8, 0.85), (0.25, 0.0, 0.3), 50)
-    shoot("gripper_closeup", "end_module_extended", (0.13, -0.17, -0.11), (0.0, 0.0, -0.025), 85, floor_on=False)
+    shoot("gripper_closeup", "end_module_extended", (0.16, -0.20, -0.15), (0.0, 0.0, -0.045), 70, floor_on=False)
+    shoot("unfold_sequence", "unfold_sequence", (0.26, -0.95, -0.22), (0.26, 0.0, 0.065), 40, floor_on=False)
     shoot("section_stowed", "section_retracted", (0.16, -0.48, -0.06), (0.0, 0.0, 0.05), 60, floor_on=False)
-    shoot("section_out", "section_extended", (0.16, -0.50, -0.09), (0.0, 0.0, 0.03), 60, floor_on=False)
+    shoot("section_out", "section_extended", (0.16, -0.55, -0.12), (0.0, 0.0, 0.01), 60, floor_on=False)
 
 # ---------------------------------------------------------------- Blender file for editing
 

@@ -138,7 +138,8 @@ next disc and latches, and an arm never releases its last latched foot. Each foo
 electromagnet around an open centre: outer and inner steel pole rings with the coil between
 them, so the holding flux closes through the disc under the ring and the centre stays free.
 A tool carriage on a lead-screw actuator runs in that bore and pushes the tool head 60 mm out
-through the face. The heads are a two-finger parallel gripper, a fastener and a camera,
+through the face. The heads are a two-finger parallel gripper, whose 40 mm fingers fold flat
+inside the bore and swing open once they are out of the face, a fastener and a camera,
 swapped at racks.
 
 ![ORBİS foot: ring electromagnet with the gripper stowed in the open centre](assets/station/robot/end_module_face.jpg)

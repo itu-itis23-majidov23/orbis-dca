@@ -12,7 +12,7 @@ src/orbis_dca/station/kinematics.py places it in:
   wrist    yaw end at z = 0, pitch knuckle at z = WRIST_L (0.10), pitch axis along y
   link_a   proximal fork at z = 0, elbow actuator at z = LINK_L (0.59)       (link1)
   link_b   proximal fork at z = 0, distal fork at z = LINK_L                  (link2)
-  camera, fastener, gripper
+  camera, fastener, gripper (fingers folded), gripper_half, gripper_open
            tool heads on the actuator carriage, in the sole frame, retracted inside the bore
            (head from z = 0 to 0.047; screw and rods run up to 0.13, inside the wrist); a
            renderer shifts them by -TOOL_STROKE * extension along the sole z axis
@@ -142,11 +142,11 @@ class Part:
     def ring(self, r0, r1, z0, z1, material, segments=48, matrix=None):
         return self.revolve([(r0, z0), (r1, z0), (r1, z1), (r0, z1)], material, segments, matrix)
 
-    def prism(self, outline, y0, y1, material, bevel=0.0):
-        """Extrude a closed (x, z) outline between y0 and y1."""
-        bm = self.bm
-        front = [bm.verts.new((x, y0, z)) for x, z in outline]
-        back = [bm.verts.new((x, y1, z)) for x, z in outline]
+    def prism(self, outline, y0, y1, material, bevel=0.0, matrix=None):
+        """Extrude a closed (x, z) outline between y0 and y1, optionally placed by `matrix`."""
+        bm, m = self.bm, matrix or Matrix.Identity(4)
+        front = [bm.verts.new(m @ Vector((x, y0, z))) for x, z in outline]
+        back = [bm.verts.new(m @ Vector((x, y1, z))) for x, z in outline]
         n = len(outline)
         faces = [bm.faces.new(front[::-1]), bm.faces.new(back)]
         faces += [bm.faces.new((front[k], front[(k + 1) % n], back[(k + 1) % n], back[k])) for k in range(n)]
@@ -384,27 +384,57 @@ def fastener():
     return p
 
 
-def gripper():
-    """Two-finger parallel gripper on the tool carriage, shown open (33 mm between the pads).
+FINGER_L = 0.040  # hinge to fingertip
+HINGE_X, HINGE_Z = 0.044, 0.017  # finger hinge axes (along y), retracted frame
+
+
+def gripper_part(name, fold):
+    """Two-finger parallel gripper with folding fingers, on the tool carriage.
+
     Both jaws ride one rail under the carriage and close symmetrically (a left- and right-hand
-    screw in the rail housing); a palm camera between them lines up the grasp."""
-    p = Part("gripper")
+    screw in the rail housing). Each finger hangs from a hinge at the outer end of its jaw.
+    Stowed, the fingers fold flat under the rail, pointing at the centre, so their length is
+    set by the bore's diameter rather than the foot's height. Once the carriage has pushed the
+    hinges out of the face, each hinge motor swings its finger 90 degrees down. The sweep stays
+    inside the bore's footprint. fold = 1 is stowed, 0 is open; shown with the jaws fully open
+    (72 mm between the pads). A palm camera between the jaws lines up the grasp."""
+    p = Part(name)
     carriage(p)
     p.box((-0.041, -0.016, 0.032), (0.041, 0.016, 0.038), "orb_dark", bevel=0.0018)  # rail housing
     p.box((-0.039, -0.0045, 0.0315), (0.039, 0.0045, 0.0322), "orb_steel")  # rail
     p.cylinder(0.0085, 0.0305, 0.0322, "orb_dark", 24)
     p.revolve([(0.0, 0.0298), (0.0055, 0.0302), (0.0068, 0.0315), (0.0, 0.0315)], "orb_glass", 24)
     for s in (-1, 1):
-        x0, x1 = sorted((s * 0.019, s * 0.034))
+        x0, x1 = sorted((s * 0.024, s * 0.048))
         p.box((x0, -0.015, 0.0265), (x1, 0.015, 0.0322), "orb_steel", bevel=0.0015)  # jaw carriage
-        outline = [(0.0175, 0.003), (0.0235, 0.003), (0.027, 0.010), (0.027, 0.0275), (0.0175, 0.0275)]
+        c0, c1 = sorted((s * 0.038, s * 0.0495))
+        for y0, y1 in ((-0.015, -0.0125), (0.0125, 0.015)):
+            p.box((c0, y0, 0.0125), (c1, y1, 0.0268), "orb_steel", bevel=0.0008)  # hinge cheeks
+        hinge = at(s * HINGE_X, 0.0, HINGE_Z) @ rot("Y", s * fold * math.pi / 2)
+        p.cylinder(0.0028, -0.015, 0.015, "orb_dark", 16, at(s * HINGE_X, 0.0, HINGE_Z) @ Y_AXIS)  # hinge pin
+        p.cylinder(0.0045, -0.012, 0.012, "orb_dark", 24, hinge @ Y_AXIS)  # finger knuckle with its motor
+        # Finger in its hinge frame: hanging down (-z), inner face toward the centre.
+        outline = [(-0.008, 0.0), (0.0, 0.0), (0.0, -FINGER_L + 0.008), (-0.003, -FINGER_L), (-0.008, -FINGER_L)]
         if s < 0:
             outline = [(-x, z) for x, z in outline][::-1]
-        p.prism(outline, -0.013, 0.013, "orb_white", bevel=0.0012)  # finger, 24.5 mm long
-        pad0, pad1 = sorted((s * 0.0165, s * 0.0178))
-        p.box((pad0, -0.0115, 0.0045), (pad1, 0.0115, 0.022), "orb_rubber", bevel=0.0004)  # grip pad
-        p.box((min(s * 0.027, s * 0.0275), -0.005, 0.016), (max(s * 0.027, s * 0.0275), 0.005, 0.022), "orb_accent")
+        p.prism(outline, -0.012, 0.012, "orb_white", bevel=0.0012, matrix=hinge)
+        pad0, pad1 = sorted((s * -0.0093, s * -0.008))
+        p.box((pad0, -0.0105, -FINGER_L + 0.004), (pad1, 0.0105, -0.010), "orb_rubber", bevel=0.0004, placement=hinge)
+        a0, a1 = sorted((0.0, s * 0.0005))
+        p.box((a0, -0.005, -0.022), (a1, 0.005, -0.012), "orb_accent", placement=hinge)
     return p
+
+
+def gripper():
+    return gripper_part("gripper", 1.0)
+
+
+def gripper_half():
+    return gripper_part("gripper_half", 0.5)
+
+
+def gripper_open():
+    return gripper_part("gripper_open", 0.0)
 
 
 def unit():
@@ -472,7 +502,8 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, spec in MATERIALS.items():
         make_material(name, spec)
-    builders = [foot, wrist, link_a, link_b, camera, fastener, gripper, unit, disc, site, tool_holder]
+    builders = [foot, wrist, link_a, link_b, camera, fastener, gripper, gripper_half, gripper_open, unit, disc,
+                site, tool_holder]
     objects = [b().build() for b in builders]
     stl_dir = OUT / "stl"
     stl_dir.mkdir(parents=True, exist_ok=True)

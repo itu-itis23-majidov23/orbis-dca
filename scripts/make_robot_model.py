@@ -65,11 +65,13 @@ def main() -> None:
 
 SHEET = (
     ("end_module_face", "Magnetic ring, gripper stowed in the open centre"),
-    ("end_module_gripper_out", "Gripper pushed out through the ring"),
-    ("section_stowed", "Half section: pole rings, coil, bore, actuator"),
-    ("section_out", "Half section, gripper out (60 mm stroke)"),
-    ("gripper_closeup", "Two-finger parallel gripper, palm camera"),
+    ("end_module_gripper_out", "Gripper out, folding fingers open"),
+    ("section_stowed", "Half section: fingers folded flat inside the bore"),
+    ("section_out", "Half section: carriage out 60 mm, fingers open"),
+    ("unfold_sequence", "Stowed, pushed out and unfolding, open"),
+    ("gripper_closeup", "Two-finger parallel gripper, 40 mm folding fingers"),
     ("robot_reaching", "Whole arm: one foot latched, gripper reaching"),
+    ("robot_standing", "Whole arm: both feet latched on floor discs"),
 )
 
 
